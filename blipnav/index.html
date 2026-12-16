@@ -77,6 +77,19 @@ button,input{font:inherit;color:inherit}
 .swatch{height:56px;border-radius:12px;margin-bottom:8px}
 .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 90px);transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 16px;border-radius:14px;z-index:1000;font-weight:700;display:none;max-width:90vw;text-align:center}
 #start{position:fixed;inset:0;z-index:1200;background:var(--sky);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:30px;text-align:center}
+.xpbar{height:10px;border-radius:99px;background:rgba(255,255,255,.15);overflow:hidden}.xpbar i{display:block;height:100%;background:linear-gradient(90deg,var(--warm),var(--accent))}
+.badge{border-radius:14px;padding:10px;background:var(--panel);text-align:center;font-size:12px;font-weight:700}.badge.off{opacity:.35}
+.badge b{display:block;font:400 22px Bungee,system-ui;margin-bottom:4px}
+.favs{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}.favs::-webkit-scrollbar{display:none}
+.fav{flex:none;display:flex;align-items:center;gap:6px;padding:8px 12px;border-radius:99px;background:var(--panel);border:1.5px solid var(--warm);font-weight:700;font-size:13px;color:#fff}
+.rank{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.1)}
+.rank .n{font:400 16px Bungee,system-ui;width:28px;color:var(--warm)}
+body.stream #nav,body.stream #mon,body.stream #hudBtns,body.stream #hudFavs{display:none!important}
+body.stream #radar{width:min(94vw,62vh)}
+body.stream.green #hud{background:#00B140}
+#streamExit{display:none;position:fixed;left:12px;bottom:calc(env(safe-area-inset-bottom) + 12px);z-index:800;opacity:.4}
+body.stream #streamExit{display:flex}
+#lvlChip{position:absolute;left:-4px;bottom:-4px;z-index:700;height:40px;border-radius:12px;background:var(--panel);display:flex;align-items:center;padding:0 10px;font:400 13px Bungee,system-ui;color:var(--warm)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -105,19 +118,21 @@ button,input{font:inherit;color:inherit}
     <div style="flex:1;min-width:0"><div style="font-size:11px;font-weight:800;color:var(--warm)">MONUMENT À PROXIMITÉ</div><div id="monName" style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div><div id="monQuip" class="muted" style="font-style:italic;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div></div>
     <div class="d" style="padding:8px 12px;border-radius:99px;background:linear-gradient(90deg,var(--warm),var(--accent));color:var(--ink);font-size:14px">+100</div>
   </button>
+  <div class="favs" id="hudFavs"></div>
   <div id="radarWrap"><div id="radar">
     <div id="radarClip"><div id="rmapRot"><div id="rmap"></div></div>
       <svg id="me" width="30" height="36" viewBox="0 0 26 32" aria-hidden="true"><path d="M13 1L25 31 13 23 1 31z" fill="#fff" style="stroke:var(--accent)" stroke-width="2.6" stroke-linejoin="round"/></svg>
     </div>
     <div id="north"><b>N</b></div>
     <button class="v3d" id="r3d" style="right:-4px;bottom:-4px" aria-label="Basculer 3D ou 2D">3D</button>
+    <div id="lvlChip">NIV 1</div>
   </div></div>
   <div class="pn row" id="speedBox">
     <div><div class="big" id="spd">0</div><div style="font-size:11px;font-weight:800;color:var(--warm)">KM/H</div></div>
     <div class="limit" id="lim"></div>
     <div style="flex:1;min-width:0;text-align:right"><div id="street" style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">—</div><div class="muted" id="area"></div></div>
   </div>
-  <div class="row">
+  <div class="row" id="hudBtns">
     <button class="btn" id="openMap">CARTE</button>
     <button class="btn warm" id="openBook"><span id="pts">0</span>&nbsp;PTS</button>
     <button class="btn acc" id="stopRoute" style="display:none">STOP</button>
@@ -133,6 +148,7 @@ button,input{font:inherit;color:inherit}
       <input id="q" type="search" placeholder="Adresse, lieu, ville…" enterkeyhint="search" aria-label="Rechercher">
     </div>
     <div class="pn res" id="results" style="display:none"></div>
+    <div class="favs" id="mapFavs"></div>
     <div class="row" style="align-items:flex-start"><div class="chips" id="chips" style="flex:1;min-width:0"></div><button class="v3d" id="f3d" style="position:static;flex:none" aria-label="Basculer 3D ou 2D">3D</button></div>
   </div>
   <div class="pn" id="zoomHint" style="display:none;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:600;text-align:center;font-weight:700">Zoome pour voir les lieux</div>
@@ -141,13 +157,33 @@ button,input{font:inherit;color:inherit}
     <div class="row" id="fbtns">
       <button class="btn ghost" id="here" style="color:#fff">ACTUALISER</button>
       <button class="btn acc" id="meBtn">MOI</button>
+      <button class="btn warm" id="favBtn" style="display:none;flex:none;width:56px" aria-label="Enregistrer en favori">★</button>
       <button class="btn" id="goBtn" style="display:none">GO</button>
     </div>
   </div>
 </div>
 
-<div class="overlay" id="ovBook"><div class="sheet">
-  <div style="text-align:center"><div class="d" id="bookPts" style="font-size:64px;line-height:1;text-shadow:0 4px 0 #C0304A">0</div><div style="font-weight:800;font-size:12px;margin-top:8px" id="bookSub"></div></div>
+<div class="overlay" id="ovBook" style="align-items:flex-start"><div class="sheet">
+  <div class="pn" style="display:flex;flex-direction:column;gap:8px">
+    <div class="row"><div class="d" id="pfLvl" style="font-size:34px;line-height:1;color:var(--warm)">NIV 1</div><div style="flex:1"></div><div class="d" id="pfXp" style="font-size:16px">0 XP</div></div>
+    <div class="xpbar"><i id="pfBar" style="width:0%"></i></div>
+    <div class="muted" id="pfNext"></div>
+    <input class="in" id="pfName" maxlength="20" placeholder="Ton pseudo (pour le classement)" style="min-height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);padding:8px 12px;font-size:16px;color:#fff">
+    <div class="row" style="justify-content:space-around;text-align:center">
+      <div><div class="d" id="pfKm" style="font-size:20px">0</div><div class="muted">km</div></div>
+      <div><div class="d" id="bookPts" style="font-size:20px">0</div><div class="muted">pts monuments</div></div>
+      <div><div class="d" id="pfMon" style="font-size:20px">0</div><div class="muted">monuments</div></div>
+    </div>
+  </div>
+  <div class="row"><button class="btn" id="shareTrip">PARTAGER MON TRAJET</button></div>
+  <b>Badges</b>
+  <div id="badges" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px"></div>
+  <b>Classement entre potes</b>
+  <div class="pn" id="ranking"></div>
+  <button class="btn warm" id="shareCode">ENVOYER MON SCORE À UN POTE</button>
+  <div class="muted">Ton pote ouvre ton lien : tu apparais dans son classement, et inversement quand il t'envoie le sien.</div>
+  <b>Carnet des monuments</b>
+  <div style="display:none"><div id="bookSub"></div></div>
   <div class="muted" style="text-align:center">Approche-toi à moins de 150 m d'un monument et prends-le en photo : 100 pts, +50 pour le premier de la journée.</div>
   <div class="grid2" id="bookGrid" style="overflow-y:auto"></div>
   <button class="btn warm" data-close="ovBook">FERMER</button>
@@ -163,12 +199,28 @@ button,input{font:inherit;color:inherit}
     <b>Alertes zones de contrôle</b><div class="seg" id="segZone"></div>
     <div class="muted">En France, seules des « zones de contrôle » approximatives sont annoncées. Coupe les alertes dans les pays où elles sont interdites.</div>
   </div>
+  <div class="pn" style="display:flex;flex-direction:column;gap:10px">
+    <b>Thème de nuit automatique</b><div class="seg" id="segAuto"></div>
+    <div class="muted">Néon de nuit entre 21 h et 6 h, ton thème le reste du temps.</div>
+    <b>Mode stream</b><div class="seg" id="segStream"></div>
+    <div class="muted">Juste le radar, la vitesse et les alertes, pour ton live. Fond vert = incrustation facile dans OBS.</div>
+  </div>
+  <div class="pn" id="favList" style="display:flex;flex-direction:column;gap:8px"></div>
   <b>Thèmes</b>
   <div class="grid2" id="themes"></div>
   <div class="muted" style="text-align:center">Données : © contributeurs OpenStreetMap, OpenFreeMap, OSRM.</div>
   <button class="btn" data-close="ovSet">OK</button>
 </div></div>
 
+<div class="overlay" id="ovFav"><div class="sheet pn">
+  <div class="d" style="font-size:20px">Enregistrer en favori</div>
+  <div class="muted" id="favWhere"></div>
+  <div class="grid2" id="favKinds"></div>
+  <input id="favName" maxlength="24" placeholder="Nom (ex. : Chez Yanis)" style="min-height:46px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);padding:10px 12px;font-size:16px;color:#fff">
+  <button class="btn" id="favSave">ENREGISTRER</button>
+  <button class="btn ghost" data-close="ovFav">ANNULER</button>
+</div></div>
+<button class="icon-btn" id="streamExit" aria-label="Quitter le mode stream"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <input type="file" id="photoIn" accept="image/*" capture="environment" hidden>
 <div class="toast" id="toast"></div>
 
@@ -203,8 +255,14 @@ const THEMES = {
 const S = store.get('bn.settings', { theme: 'sunset', lang: navigator.language?.startsWith('fr') ? 'fr' : 'en', guide: 'maya', zones: true, filters: {} });
 const saveS = () => store.set('bn.settings', S);
 const css = k => getComputedStyle(document.documentElement).getPropertyValue('--' + k).trim();
+const isNight = () => { const h = new Date().getHours(); return h >= 21 || h < 6; };
+const effTheme = () => S.autoNight && isNight() ? 'neon' : S.theme;
+let shownTheme = null;
 function applyTheme(id) {
-  S.theme = THEMES[id] ? id : 'sunset'; const t = THEMES[S.theme], r = document.documentElement.style;
+  S.theme = THEMES[id] ? id : 'sunset'; paintTheme();
+}
+function paintTheme() {
+  shownTheme = effTheme(); const t = THEMES[shownTheme], r = document.documentElement.style;
   for (const k of ['warm', 'accent', 'route', 'third', 'ink', 'panel', 'sky', 'tiles']) r.setProperty('--' + k, t[k]);
   document.querySelector('meta[name=theme-color]').content = t.accent; saveS(); drawRoute(); themeMap(rmap); themeMap(fmap);
 }
@@ -433,7 +491,7 @@ function setRouteLine(m, coords) {
 }
 const htmlMarker = (html, ll, anchor = 'center') => { const el = document.createElement('div'); el.innerHTML = html; return new maplibregl.Marker({ element: el, anchor }).setLngLat(ll); };
 
-const currentTheme = () => S.theme;
+const currentTheme = () => shownTheme || effTheme();
 const is3D = () => S.view3d !== false;
 const rmap = newMap('rmap', { interactive: false, attribution: false, zoom: 16, pitch: is3D() ? 55 : 0 });
 rmap.on('idle', () => harvest(rmap));
@@ -459,6 +517,7 @@ function drawRoute() {
     marks[k]?.remove(); marks[k] = dest ? htmlMarker('<div class="dest"></div>', [dest.lng, dest.lat]).addTo(m) : null;
   }
   $('stopRoute').style.display = route ? '' : 'none';
+  try { renderFavs(); } catch {}
   $('goBtn').style.display = route ? '' : 'none';
 }
 
@@ -675,12 +734,13 @@ $('photoIn').onchange = e => {
     const today = new Date().toDateString(), first = !caps.some(x => new Date(x.date).toDateString() === today), pts = 100 + (first ? 50 : 0);
     caps.unshift({ key: capKey(capTarget), name: capTarget.name, quip: quip(capTarget), date: Date.now(), pts, img: c.toDataURL('image/jpeg', .7) });
     if (!store.set('bn.caps', caps)) { caps[0].img = ''; store.set('bn.caps', caps); toast('Mémoire pleine : photo non gardée, points comptés.'); }
-    URL.revokeObjectURL(img.src); $('pts').textContent = points(); toast(`+${pts} PTS`); say(line('pts', { p: pts })); navigator.vibrate?.([80, 40, 120]);
+    URL.revokeObjectURL(img.src); $('pts').textContent = points(); refreshLevel(); toast(`+${pts} PTS`); say(line('pts', { p: pts })); navigator.vibrate?.([80, 40, 120]);
     capTarget = null; drawPOIs(); checkMonument();
   };
   img.src = URL.createObjectURL(f);
 };
 $('openBook').onclick = () => {
+  renderProfile();
   $('bookPts').textContent = points(); $('bookSub').textContent = `POINTS · ${caps.length} MONUMENT${caps.length > 1 ? 'S' : ''}`;
   $('bookGrid').innerHTML = caps.length ? caps.map(c => `<div><div style="height:120px;border-radius:14px;background:#2a1f3d center/cover;${c.img ? `background-image:url(${c.img})` : ''}"></div><div style="font-weight:800;font-size:13px;margin-top:6px">${esc(c.name)}</div>${c.quip ? `<div class="muted" style="font-style:italic">${esc(c.quip)}</div>` : ''}<div class="muted">${new Date(c.date).toLocaleDateString('fr-FR')} · <span style="color:var(--warm)">+${c.pts}</span></div></div>`).join('')
     : `<div class="pn" style="grid-column:1/-1;text-align:center">Aucun monument pour l'instant. Ils apparaissent en orange sur la carte.</div>`;
@@ -775,6 +835,141 @@ $('q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefa
 $('q').addEventListener('focus', () => { if (lastResults.length && $('q').value.trim().length >= 3) $('results').style.display = 'block'; });
 $('q').setAttribute('autocomplete', 'off'); $('q').setAttribute('autocorrect', 'off'); $('q').setAttribute('spellcheck', 'false');
 
+// ================= Profil : XP, niveaux, badges =================
+const PRO = store.get('bn.profile', { name: '', km: 0, trips: 0, night: false, early: false, cells: [], friends: [] });
+const savePro = () => store.set('bn.profile', PRO);
+const xp = () => Math.round(PRO.km * 10) + points();
+const lvlOf = x => Math.floor(Math.sqrt(x / 50)) + 1;
+const xpFor = l => 50 * (l - 1) ** 2;
+const BADGES = [
+  ['1er', 'Premier monument', () => caps.length >= 1], ['x10', 'Collectionneur', () => caps.length >= 10], ['x50', 'Archéologue', () => caps.length >= 50],
+  ['42', 'Marathon (42 km)', () => PRO.km >= 42], ['100', 'Globe-trotteur', () => PRO.km >= 100], ['1K', 'Légende de la route', () => PRO.km >= 1000],
+  ['NUIT', 'Noctambule', () => PRO.night], ['5H', 'Lève-tôt', () => PRO.early], ['MAP', 'Explorateur (50 zones)', () => (PRO.cells || []).length >= 50]
+];
+function refreshLevel() { const l = lvlOf(xp()); $('lvlChip').textContent = 'NIV ' + l; return l; }
+let lastFix = null, trip = { start: Date.now(), km: 0, track: [], mons: 0 };
+function trackMove() {
+  if (!pos || pos.accuracy > 35) return;
+  const now = [pos.latitude, pos.longitude];
+  if (lastFix) {
+    const d = dist(lastFix[0], lastFix[1], now[0], now[1]);
+    if (d < 3) return;
+    if (d < 300) {
+      PRO.km += d / 1000; trip.km += d / 1000;
+      const h = new Date().getHours(); if (h < 5) PRO.night = true; else if (h < 7) PRO.early = true;
+      const cell = Math.floor(now[0] / .01) + ':' + Math.floor(now[1] / .01);
+      if (!PRO.cells.includes(cell)) PRO.cells.push(cell);
+    }
+  }
+  lastFix = now;
+  const lt = trip.track[trip.track.length - 1];
+  if (!lt || dist(lt[1], lt[0], now[0], now[1]) > 15) trip.track.push([now[1], now[0]]);
+  if (trip.track.length > 4000) trip.track = trip.track.filter((_, i) => i % 2 === 0);
+  clearTimeout(trackMove.t); trackMove.t = setTimeout(savePro, 3000);
+  const before = +$('lvlChip').textContent.replace(/\D/g, ''), l = refreshLevel();
+  if (before && l > before) { toast(`NIVEAU ${l} !`); say(S.lang === 'en' ? `Level ${l}!` : `Niveau ${l} !`); navigator.vibrate?.([100, 50, 100, 50, 200]); }
+}
+function renderProfile() {
+  const x = xp(), l = lvlOf(x), a = xpFor(l), b = xpFor(l + 1);
+  $('pfLvl').textContent = 'NIV ' + l; $('pfXp').textContent = x + ' XP';
+  $('pfBar').style.width = Math.round((x - a) / (b - a) * 100) + '%';
+  $('pfNext').textContent = `${b - x} XP avant le niveau ${l + 1} · 10 XP par km, + les points des monuments`;
+  $('pfName').value = PRO.name || '';
+  $('pfKm').textContent = PRO.km < 10 ? PRO.km.toFixed(1).replace('.', ',') : Math.round(PRO.km);
+  $('pfMon').textContent = caps.length;
+  $('badges').innerHTML = BADGES.map(([ic, name, ok]) => `<div class="badge${ok() ? '' : ' off'}"><b>${ic}</b>${name}</div>`).join('');
+  const me = { name: PRO.name || 'Moi', xp: x, me: true };
+  const list = [me, ...(PRO.friends || [])].sort((p, q) => q.xp - p.xp);
+  $('ranking').innerHTML = list.length > 1 ? list.map((f, i) => `<div class="rank"><span class="n">${i + 1}</span><span style="flex:1;font-weight:700${f.me ? ';color:var(--warm)' : ''}">${esc(f.name)}${f.me ? ' (toi)' : ''}</span><span class="muted">NIV ${lvlOf(f.xp)}</span><b style="margin-left:8px">${f.xp} XP</b></div>`).join('')
+    : `<div class="muted">Envoie ton score à un pote, et demande-lui le sien, pour lancer le classement.</div>`;
+}
+$('pfName').addEventListener('change', () => { PRO.name = $('pfName').value.trim().slice(0, 20); savePro(); renderProfile(); });
+const b64 = o => btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64 = c => { c = c.replace(/-/g, '+').replace(/_/g, '/'); while (c.length % 4) c += '='; return JSON.parse(decodeURIComponent(escape(atob(c)))); };
+$('shareCode').onclick = async () => {
+  if (!PRO.name) { $('pfName').focus(); return toast("Choisis d'abord ton pseudo."); }
+  const url = location.origin + location.pathname + '#f=' + b64({ n: PRO.name, x: xp() });
+  const text = `${PRO.name} est niveau ${lvlOf(xp())} sur BlipNav (${xp()} XP). Ajoute-moi à ton classement :`;
+  if (navigator.share) { try { await navigator.share({ title: 'BlipNav', text, url }); } catch {} }
+  else { try { await navigator.clipboard.writeText(text + ' ' + url); toast('Lien copié !'); } catch {} }
+};
+function importFriend() {
+  const m = location.hash.match(/#f=([\w-]+)/); if (!m) return;
+  history.replaceState(null, '', location.pathname);
+  try {
+    const f = unb64(m[1]), name = String(f.n || '').slice(0, 20), x = Math.max(0, Math.min(1e7, +f.x || 0));
+    if (!name) return;
+    PRO.friends = (PRO.friends || []).filter(o => o.name !== name); PRO.friends.push({ name, xp: x, date: Date.now() }); savePro();
+    toast(`${name} ajouté au classement (${x} XP) !`);
+  } catch { toast('Lien de score invalide.'); }
+}
+window.addEventListener('hashchange', importFriend);
+
+// ================= Image du trajet à partager =================
+$('shareTrip').onclick = async () => {
+  if (trip.track.length < 2) return toast(S.lang === 'en' ? 'Drive a little first: your trip is drawn as you move.' : 'Roule un peu d\'abord : ton trajet se dessine pendant que tu bouges.');
+  try { await Promise.all([document.fonts.load('70px Bungee'), document.fonts.load('700 34px Inter')]); } catch {}
+  const W = 1080, H = 1350, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+  const t = THEMES[shownTheme || 'sunset'];
+  const sky = t.sky.match(/#[0-9a-f]{6}/gi) || ['#FFA24C', '#120E26'], gr = g.createLinearGradient(0, 0, 0, H);
+  sky.forEach((col, i) => gr.addColorStop(i / (sky.length - 1), col)); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+  g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.roundRect(60, 230, W - 120, 640, 40); g.fill();
+  const tr = trip.track.length > 1 ? trip.track : (pos ? [[pos.longitude, pos.latitude], [pos.longitude + .0001, pos.latitude + .0001]] : [[0, 0], [1, 1]]);
+  const xs = tr.map(p => p[0]), ys = tr.map(p => p[1]), k = Math.cos(ys[0] * R);
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  const sc = Math.min((W - 240) / Math.max((maxX - minX) * k, 1e-6), 520 / Math.max(maxY - minY, 1e-6));
+  const px = p => [W / 2 + ((p[0] - (minX + maxX) / 2) * k) * sc, 550 - (p[1] - (minY + maxY) / 2) * sc];
+  g.lineCap = g.lineJoin = 'round';
+  for (const [w, a] of [[34, .3], [14, 1]]) { g.strokeStyle = t.route; g.globalAlpha = a; g.lineWidth = w; g.beginPath(); tr.forEach((p, i) => { const [x, y] = px(p); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke(); }
+  g.globalAlpha = 1;
+  const [sx, sy] = px(tr[0]), [ex, ey] = px(tr[tr.length - 1]);
+  g.fillStyle = '#fff'; g.beginPath(); g.arc(sx, sy, 18, 0, 7); g.fill(); g.fillStyle = t.warm; g.beginPath(); g.arc(ex, ey, 22, 0, 7); g.fill();
+  g.fillStyle = '#fff'; g.font = '400 92px Bungee, sans-serif'; g.textAlign = 'center'; g.fillText('MON TRAJET', W / 2, 160);
+  const mins = Math.max(1, Math.round((Date.now() - trip.start) / 60000));
+  const stats = [[trip.km.toFixed(1).replace('.', ','), 'KM'], [mins, 'MIN'], ['NIV ' + lvlOf(xp()), xp() + ' XP']];
+  stats.forEach(([v, l], i) => { const x = W / 6 + i * W / 3; g.font = '400 70px Bungee, sans-serif'; g.fillStyle = '#fff'; g.fillText(String(v), x, 1010); g.font = '700 34px Inter, sans-serif'; g.fillStyle = 'rgba(255,255,255,.85)'; g.fillText(l, x, 1060); });
+  g.font = '700 38px Inter, sans-serif'; g.fillStyle = '#fff'; g.fillText(`${caps.length} monument${caps.length > 1 ? 's' : ''} au carnet`, W / 2, 1160);
+  g.font = '400 44px Bungee, sans-serif'; g.fillStyle = t.warm; g.fillText('BLIPNAV', W / 2, 1270);
+  g.font = '600 28px Inter, sans-serif'; g.fillStyle = 'rgba(255,255,255,.8)'; g.fillText('socrate78.github.io/blipnav', W / 2, 1310);
+  c.toBlob(async blob => {
+    const file = new File([blob], 'mon-trajet-blipnav.png', { type: 'image/png' });
+    if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], title: 'Mon trajet BlipNav' }); return; } catch { return; } }
+    const url = URL.createObjectURL(blob), w = window.open(url, '_blank'); if (!w) { const a = document.createElement('a'); a.href = url; a.download = file.name; a.click(); }
+  }, 'image/png');
+};
+
+// ================= Favoris =================
+const FAVK = [['home', 'Maison', '<path d="M3 11l9-7 9 7v9H3z"/><path d="M9 20v-6h6v6"/>'], ['work', 'Taf', '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V4h6v3"/>'],
+  ['gym', 'Salle', '<path d="M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12"/>'], ['star', 'Autre', '<path d="M12 3l2.8 5.8 6.2.9-4.5 4.4 1.1 6.3L12 17.5 6.4 20.4l1.1-6.3L3 9.7l6.2-.9z"/>']];
+const favIco = k => `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" style="stroke:var(--warm)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${(FAVK.find(f => f[0] === k) || FAVK[3])[2]}</svg>`;
+S.favs = S.favs || [];
+function renderFavs() {
+  const html = S.favs.map((f, i) => `<button class="fav" data-fv="${i}">${favIco(f.kind)}${esc(f.name)}</button>`).join('');
+  $('mapFavs').innerHTML = html; $('hudFavs').innerHTML = route ? '' : html;
+  document.querySelectorAll('[data-fv]').forEach(b => b.onclick = () => { const f = S.favs[+b.dataset.fv]; setDest({ name: f.name, lat: f.lat, lng: f.lng }); $('full').classList.remove('on'); });
+  $('favList').innerHTML = `<b>Mes favoris</b>` + (S.favs.length ? S.favs.map((f, i) => `<div class="row">${favIco(f.kind)}<span style="flex:1;font-weight:700">${esc(f.name)}</span><button class="icon-btn" style="width:36px;height:36px" data-fd="${i}" aria-label="Supprimer ${esc(f.name)}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FF8A8A" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`).join('')
+    : `<div class="muted">Choisis une destination sur la carte, puis appuie sur ★ pour l'enregistrer (Maison, Taf…).</div>`);
+  $('favList').querySelectorAll('[data-fd]').forEach(b => b.onclick = () => { S.favs.splice(+b.dataset.fd, 1); saveS(); renderFavs(); });
+  $('favBtn').style.display = dest ? '' : 'none';
+}
+let favKind = 'home';
+$('favBtn').onclick = () => {
+  if (!dest) return; favKind = 'home';
+  $('favWhere').textContent = dest.name; $('favName').value = '';
+  const draw = () => { $('favKinds').innerHTML = FAVK.map(([k, l]) => `<button class="fav" style="justify-content:center;${favKind === k ? 'background:var(--warm);color:var(--ink)' : ''}" data-fk="${k}">${l}</button>`).join('');
+    $('favKinds').querySelectorAll('[data-fk]').forEach(b => b.onclick = () => { favKind = b.dataset.fk; draw(); }); };
+  draw(); $('ovFav').classList.add('on');
+};
+$('favSave').onclick = () => {
+  const label = $('favName').value.trim() || (FAVK.find(f => f[0] === favKind)[1] === 'Autre' ? dest.name : FAVK.find(f => f[0] === favKind)[1]);
+  S.favs = S.favs.filter(f => !(favKind !== 'star' && f.kind === favKind)); S.favs.unshift({ kind: favKind, name: label.slice(0, 24), lat: dest.lat, lng: dest.lng }); S.favs = S.favs.slice(0, 12);
+  saveS(); renderFavs(); $('ovFav').classList.remove('on'); toast(`« ${label} » enregistré.`);
+};
+
+// ================= Mode stream =================
+function applyStream() { document.body.classList.toggle('stream', !!S.stream); document.body.classList.toggle('green', S.stream === 'green'); setTimeout(() => { rmap.resize(); radarCam(); }, 50); }
+$('streamExit').onclick = () => { S.stream = false; saveS(); applyStream(); };
+
 // ================= Réglages =================
 function renderSet() {
   const seg = (id, opts, cur, fn) => { $(id).innerHTML = opts.map(([v, l]) => `<button class="${cur === v ? 'sel' : ''}" data-v="${v}">${l}</button>`).join('');
@@ -782,6 +977,9 @@ function renderSet() {
   seg('segLang', [['fr', 'Français'], ['en', 'English'], ['off', 'Muet']], S.lang, v => { S.lang = v; updateNav(); });
   seg('segGuide', [['maya', 'Maya'], ['kenzo', 'Kenzo']], S.guide, v => { S.guide = v; say(line('hello')); });
   seg('segZone', [['on', 'Activées'], ['off', 'Coupées']], S.zones ? 'on' : 'off', v => { S.zones = v === 'on'; });
+  seg('segAuto', [['on', 'Activé'], ['off', 'Coupé']], S.autoNight ? 'on' : 'off', v => { S.autoNight = v === 'on'; paintTheme(); });
+  seg('segStream', [['off', 'Coupé'], ['theme', 'Thème'], ['green', 'Fond vert']], S.stream || 'off', v => { S.stream = v === 'off' ? false : v; applyStream(); if (S.stream) $('ovSet').classList.remove('on'); });
+  renderFavs();
   $('themes').innerHTML = Object.entries(THEMES).map(([id, t]) => `<button class="theme${id === S.theme ? ' sel' : ''}" data-t="${id}"><div class="swatch" style="background:${t.sky}"></div><div style="font-weight:800;font-size:14px">${t.name}</div><div class="muted">${id === S.theme ? 'Activé' : 'Gratuit pendant la bêta'}</div></button>`).join('');
   $('themes').querySelectorAll('[data-t]').forEach(b => b.onclick = () => { applyTheme(b.dataset.t); renderSet(); });
 }
@@ -822,7 +1020,7 @@ function onPos(p) {
   if (near) { $('zoneD').textContent = '~' + fmtD(Math.max(100, Math.ceil(near.d / 100) * 100)); if (!alerted.has(near.id)) { alerted.add(near.id); say(line('zone')); navigator.vibrate?.(300); } }
   // itinéraire
   if (route) { if (offRoute() && Date.now() - lastRoute > 8000) calcRoute(); else if (Date.now() - lastRoute > 60000) calcRoute(); }
-  updateNav(); checkMonument(); drawMeFull();
+  updateNav(); checkMonument(); drawMeFull(); trackMove();
 }
 let lastKmh = 0;
 function radarCam(kmh = lastKmh) {
@@ -858,7 +1056,8 @@ $('go').onclick = async () => {
   $('start').style.display = 'none';
   setTimeout(() => { rmap.resize(); radarCam(); }, 50);
 };
-applyTheme(S.theme); $('pts').textContent = points(); updateNav();
+applyTheme(S.theme); $('pts').textContent = points(); updateNav(); renderFavs(); refreshLevel(); importFriend(); applyStream();
+setInterval(() => { if (effTheme() !== shownTheme) paintTheme(); }, 60000);
 }
 </script>
 </body>
