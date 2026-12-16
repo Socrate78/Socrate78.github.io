@@ -326,6 +326,14 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
   <div class="sec">Mes crews</div>
   <div class="pn" id="crewList"></div>
   <button class="btn warm" id="newCrew">+ CRÉER UN CREW</button>
+  <div class="sec">Ajouter un ami par pseudo</div>
+  <div class="pn" style="display:flex;flex-direction:column;gap:10px">
+    <div>Ton code ami : <b class="d" id="myCode" style="font-size:18px;color:var(--route)"></b></div>
+    <div class="row" style="gap:8px"><button class="btn ghost" id="copyCode" style="min-height:40px;color:#fff">COPIER</button><button class="btn ghost" id="shareCode" style="min-height:40px;color:#fff">ENVOYER PAR SMS</button></div>
+    <input id="addCode" placeholder="Pseudo#1234 de ton ami" autocapitalize="off" autocomplete="off" style="min-height:48px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;padding:0 12px;font-size:16px">
+    <button class="btn warm" id="addCodeBtn">ENVOYER UNE DEMANDE D'AMI</button>
+    <div class="muted">Marche même si ton ami est loin ou dans une zone privée : le code ne donne jamais votre position. Il faut le pseudo ET les 4 chiffres.</div>
+  </div>
   <div class="sec">Amis</div>
   <div class="pn" id="friendList"></div>
   <div class="sec">Conversations</div>
@@ -1390,7 +1398,44 @@ const saveConvs = () => { const o = {}; for (const [id, c] of convs) o[id] = { .
 S.blocked = S.blocked || [];
 const isBlocked = id => S.blocked.includes(id);
 let chatWith = null, lastReq = {};
-function chatTopics() { return [...(S.chatOff && !convs.size && !Object.keys(friends).length && !copilot && !piloting && !$('ovCopilot').classList.contains('on') ? [] : ['dm/' + Live.id]), ...Object.keys(friends).map(f => 'p/' + f)]; }
+// ================= Ami par pseudo (code Pseudo#1234) =================
+const normName = n => String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+const myTag = () => { let h = 7; for (const ch of Live.id) h = (h * 31 + ch.charCodeAt(0)) % 100000007; return String(h % 10000).padStart(4, '0'); };
+const myCode = () => PRO.name ? `${PRO.name}#${myTag()}` : '';
+let codeLook = null, codePub = '';
+function publishCode() {
+  if (!Live.connected || !CK.pub) return;
+  const key = PRO.name ? normName(PRO.name) + '-' + myTag() : '';
+  if (codePub && codePub !== key) { Live.clear('u/' + codePub); codePub = ''; }
+  if (key && !codePub) { Live.pub('u/' + key, { id: Live.id, k: CK.pub, n: PRO.name, car: PRO.car, col: PRO.color, lvl: myLvl() }, true); codePub = key; }
+}
+setInterval(publishCode, 4000);
+Live.on((topic, d) => {
+  if (!codeLook || topic !== 'u/' + codeLook.key || d.__deleted || !d.id || !d.k) return;
+  const l = codeLook; codeLook = null; clearTimeout(l.timer); liveTick(); l.done(d);
+});
+async function addByCode() {
+  const raw = $('addCode').value.trim(), m = raw.match(/^(.+?)\s*#\s*(\d{4})$/);
+  if (!PRO.name) return toast("Choisis d'abord ton pseudo dans l'écran PTS.");
+  if (!m) return toast('Écris le pseudo puis # et les 4 chiffres, par exemple Yanis#0427.');
+  const key = normName(m[1]) + '-' + m[2];
+  if (key === normName(PRO.name) + '-' + myTag()) return toast("C'est ton propre code 😉");
+  $('addCodeBtn').disabled = true; $('addCodeBtn').textContent = 'RECHERCHE…';
+  const reset = () => { $('addCodeBtn').disabled = false; $('addCodeBtn').textContent = "ENVOYER UNE DEMANDE D'AMI"; };
+  codeLook = { key, done: async d => {
+    reset(); const id = d.id; if (isBlocked(id)) return;
+    if (friends[id]) return toast(`${Live.clean(d.n, 16)} est déjà ton ami.`);
+    const b = playerBits(d);
+    convs.set(id, { ...b, k: d.k, st: 'out', viaCode: true, msgs: convs.get(id)?.msgs || [], unread: 0 }); saveConvs(); liveTick();
+    if (await send(id, { t: 'req', n: PRO.name, car: PRO.car, col: PRO.color, lvl: myLvl(), code: `${m[1]}#${m[2]}` })) { toast(`Demande envoyée à ${b.n} !`); $('addCode').value = ''; renderSocial(); }
+  } };
+  codeLook.timer = setTimeout(() => { if (codeLook?.key === key) { codeLook = null; liveTick(); reset(); toast("Code introuvable. Vérifie le pseudo et les 4 chiffres (ton ami doit avoir ouvert l'appli au moins une fois)."); } }, 8000);
+  liveTick();
+}
+$('addCodeBtn').onclick = addByCode;
+$('copyCode').onclick = async () => { const c = myCode(); if (!c) return toast("Choisis d'abord ton pseudo dans l'écran PTS."); try { await navigator.clipboard.writeText(c); toast('Code copié !'); } catch { prompt('Ton code ami :', c); } };
+$('shareCode').onclick = () => { const c = myCode(); if (!c) return toast("Choisis d'abord ton pseudo dans l'écran PTS."); location.href = `sms:&body=${encodeURIComponent(`Ajoute-moi sur BlipNav : ${c}\n${location.origin}/blipnav/`)}`; };
+function chatTopics() { return [...(codeLook ? ['u/' + codeLook.key] : []), ...(S.chatOff && !convs.size && !Object.keys(friends).length && !copilot && !piloting && !$('ovCopilot').classList.contains('on') ? [] : ['dm/' + Live.id]), ...Object.keys(friends).map(f => 'p/' + f)]; }
 async function send(id, payload) {
   await CK.ready; const c = convs.get(id) || {}, pub = c.k || friends[id]?.k || crewKey(id) || (copilot?.id === id && copilot.k) || (piloting?.id === id && piloting.k) || others.get(id)?.d?.k;
   if (!pub || !Live.connected) { toast('Pas de connexion avec ce joueur pour le moment.'); return false; }
@@ -1425,11 +1470,12 @@ Live.on(async (topic, m) => {
   if (!d || typeof d.t !== 'string') return;
   if (d.t === 'req') {
     if (S.chatOff || c?.st === 'open') return;
-    if (!others.has(id)) return;                          // seulement les joueurs proches et visibles
+    const viaCode = typeof d.code === 'string' && myCode() && normName(d.code.split('#')[0]) === normName(PRO.name) && d.code.split('#')[1] === myTag();
+    if (!others.has(id) && !viaCode) return;              // joueurs proches et visibles, ou qui connaissent ton code ami
     c = { ...playerBits(d), k: m.fk, st: 'in', msgs: c?.msgs || [], unread: 0 }; convs.set(id, c); saveConvs(); liveTick();
     $('rqCar').innerHTML = Cars.carSVG(c.car || 'compact', c.col || 'coral', 80); $('rqName').textContent = c.n;
-    $('rqTxt').textContent = `Niveau ${c.lvl} · veut discuter avec toi`;
-    $('rqYes').onclick = async () => { c.st = 'open'; saveConvs(); await send(id, { t: 'acc', n: PRO.name, car: PRO.car, col: PRO.color, lvl: myLvl() }); $('ovReq').classList.remove('on'); openChat(id); };
+    $('rqTxt').textContent = viaCode ? `Niveau ${c.lvl} · veut t'ajouter en ami (avec ton code)` : `Niveau ${c.lvl} · veut discuter avec toi`;
+    $('rqYes').onclick = async () => { c.st = 'open'; saveConvs(); if (viaCode) { friends[id] = { ...playerBits(d), k: m.fk }; saveFriends(); liveTick(); } await send(id, { t: 'acc', n: PRO.name, car: PRO.car, col: PRO.color, lvl: myLvl(), fr: viaCode ? 1 : 0 }); $('ovReq').classList.remove('on'); openChat(id); };
     $('rqNo').onclick = async () => { await send(id, { t: 'dec' }); convs.delete(id); saveConvs(); $('ovReq').classList.remove('on'); };
     $('rqBlock').onclick = () => { $('ovReq').classList.remove('on'); block(id); };
     $('ovReq').classList.add('on'); navigator.vibrate?.(200);
@@ -1438,7 +1484,7 @@ Live.on(async (topic, m) => {
   if (/^(gconvoy|gpos|gwhere|grdv|fr-honk|cp-)/.test(d.t)) return onExtra(id, m.fk, d);
   if (/^(fr-|crew-|g)/.test(d.t)) return onSocial(id, m.fk, d);
   if (!c) return;
-  if (d.t === 'acc') { if (c.st !== 'out') return; Object.assign(c, playerBits(d), { st: 'open' }); saveConvs(); toast(`${c.n} a accepté de discuter !`); if (chatWith === id) renderChat(); renderChatBadge(); return; }
+  if (d.t === 'acc') { if (c.st !== 'out') return; Object.assign(c, playerBits(d), { st: 'open' }); saveConvs(); if (c.viaCode && d.fr) { friends[id] = { ...playerBits(d), k: m.fk }; saveFriends(); liveTick(); toast(`${c.n} est maintenant ton ami !`); } else toast(`${c.n} a accepté de discuter !`); if (chatWith === id) renderChat(); renderChatBadge(); return; }
   if (d.t === 'dec') { c.st = 'no'; saveConvs(); toast(`${c.n} a refusé la demande.`); if (chatWith === id) renderChat(); return; }
   if (c.st !== 'open') return;
   if (d.t === 'msg' && typeof d.text === 'string') addMsg(id, { me: false, text: d.text.slice(0, 500), ts: Date.now() });
@@ -1661,6 +1707,7 @@ const crewOthers = cr => Object.entries(cr.members).filter(([mid, m]) => mid !==
 
 // Listes
 function renderSocial() {
+  $("myCode").textContent = myCode() || "choisis un pseudo dans PTS";
   const cl = Object.values(crews);
   $('crewList').innerHTML = cl.length ? cl.map(c => `<button data-crew="${esc(c.id)}" class="row" style="width:100%;background:none;border:0;border-bottom:1px solid rgba(255,255,255,.1);padding:10px 0;text-align:left"><div style="flex:1"><div style="font-weight:800">${esc(c.name)}</div><div class="muted">${Object.values(c.members).filter(m => m.st === 'in').map(m => esc(m.n)).join(', ')}</div></div></button>`).join('') : `<div class="muted">Aucun crew. Crée-en un avec tes amis.</div>`;
   $('crewList').querySelectorAll('[data-crew]').forEach(b => b.onclick = () => { $('ovChats').classList.remove('on'); openCrew(b.dataset.crew); });
