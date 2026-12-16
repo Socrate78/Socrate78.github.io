@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Braquage IRL</title>
+<meta name="description" content="Jeu de piste en ville entre potes : monte le coup, envoie le plan à ton crew, le plus rapide rafle le butin.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Braquage IRL">
+<meta name="theme-color" content="#FF5F6D">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Inter:wght@500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--warm:#FFC46B;--accent:#FF5F6D;--route:#2EF2D0;--third:#C04BD9;--ink:#2A0F1F;--panel:rgba(22,12,38,.86);--cash:#3DDC84;
+--sky:linear-gradient(180deg,#FFA24C 0%,#FF5F6D 24%,#7A2E6E 50%,#1B1535 74%,#120E26 100%);--tiles:sepia(.25) hue-rotate(235deg) saturate(1.6) brightness(1.15)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#120E26;color:#fff;font:16px/1.45 Inter,system-ui,sans-serif;overscroll-behavior:none}
+button,input,textarea,select{font:inherit;color:inherit}
+.d{font-family:Bungee,system-ui,sans-serif;font-weight:400;letter-spacing:.01em}
+.screen{position:fixed;inset:0;overflow-y:auto;background:var(--sky);padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 24px);display:none}
+.screen.on{display:block}
+.pn{background:var(--panel);border:1px solid rgba(255,255,255,.12);border-radius:20px;padding:14px}
+.stack{display:flex;flex-direction:column;gap:12px}
+.row{display:flex;gap:10px;align-items:center}
+.btn{flex:1;min-height:50px;border:0;border-radius:16px;background:var(--route);color:var(--ink);font-family:Bungee,system-ui;font-size:14px;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 12px;cursor:pointer}
+.btn.warm{background:var(--warm)}.btn.cash{background:var(--cash)}.btn.third{background:var(--third)}.btn.ghost{background:var(--panel);color:#fff;border:1px solid rgba(255,255,255,.15)}
+.btn:disabled{opacity:.45}
+.icon-btn{width:44px;height:44px;border-radius:50%;border:0;background:var(--panel);color:#fff;display:flex;align-items:center;justify-content:center;flex:none}
+.muted{color:rgba(255,255,255,.75);font-size:13px}
+.ink{color:var(--ink)}
+h1{margin:0;font-family:Bungee,system-ui;font-weight:400;font-size:38px;line-height:1;text-shadow:0 4px 0 var(--ink)}
+h2{margin:0;font-size:18px}
+label.f{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:700}
+.in{width:100%;min-height:46px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);padding:10px 12px;font-size:16px}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{border:2px solid rgba(255,255,255,.2);background:var(--panel);border-radius:99px;padding:8px 12px;font-weight:700;font-size:13px;display:flex;gap:6px;align-items:center}
+.chip.sel{border-color:var(--route)}
+.mapbox{height:280px;border-radius:16px;overflow:hidden}
+.leaflet-tile-pane{filter:var(--tiles)}
+.leaflet-container{background:#1b1535;font:inherit}
+.leaflet-control-attribution{font-size:9px;background:rgba(0,0,0,.5)!important;color:#ccc}
+.leaflet-control-attribution a{color:#ddd}
+#game{padding:0;background:#1b1535}
+#gmap{position:absolute;inset:0}
+.hud{position:absolute;left:12px;right:12px;z-index:500;display:flex;flex-direction:column;gap:10px}
+.hud.top{top:calc(env(safe-area-inset-top) + 10px)}.hud.bot{bottom:calc(env(safe-area-inset-bottom) + 18px)}
+.cap{height:44px;border-radius:99px;background:var(--panel);display:flex;align-items:center;gap:8px;padding:0 14px;font-family:Bungee,system-ui;font-size:18px}
+.pop{position:absolute;left:50%;top:45%;transform:translate(-50%,-50%);z-index:600;font-family:Bungee;font-size:48px;color:var(--cash);text-shadow:0 4px 0 #000;pointer-events:none;transition:opacity .4s}
+.overlay{position:fixed;inset:0;z-index:900;background:rgba(10,6,20,.88);display:none;align-items:center;justify-content:center;padding:24px}
+.overlay.on{display:flex}
+.sheet{width:100%;max-width:420px}
+.qr{background:#fff;border-radius:20px;padding:14px;display:flex;justify-content:center}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 24px);transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 16px;border-radius:14px;z-index:1000;font-weight:700;display:none;max-width:90vw;text-align:center}
+.blip{width:40px;height:40px;border-radius:50%;border:3px solid #fff;display:flex;align-items:center;justify-content:center}
+.player svg{filter:drop-shadow(0 0 6px var(--accent))}
+.theme{border-radius:16px;padding:10px;border:2px solid transparent;background:var(--panel);text-align:left}
+.theme.sel{border-color:#fff}
+.swatch{height:64px;border-radius:12px;margin-bottom:8px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+
+<!-- ACCUEIL -->
+<section class="screen on" id="home">
+  <div class="stack" style="max-width:520px;margin:0 auto">
+    <div class="row" style="align-items:flex-start;justify-content:space-between">
+      <div>
+        <h1>BRAQUAGE IRL</h1>
+        <div class="ink" style="font-weight:700;font-size:14px;margin-top:8px">Monte le coup. Envoie le plan à ton crew. Le plus rapide rafle le butin.</div>
+      </div>
+      <button class="icon-btn" id="openThemes" aria-label="Thèmes"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 1.5-2-.6-1.2.2-2.5 1.5-2.5H17a4 4 0 0 0 4-4C21 7 17 3 12 3z"/><circle cx="7.5" cy="11" r="1.3"/><circle cx="10.5" cy="7" r="1.3"/><circle cx="15" cy="7.5" r="1.3"/></svg></button>
+    </div>
+    <div class="pn row" style="font-size:13px;font-weight:600">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" style="stroke:var(--route);flex:none" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="13" cy="4" r="2"/><path d="M10 21l2-6-3-3 2-5 4 4 3 1M8 12l-2 3"/></svg>
+      À pied, dans les lieux publics. Pause automatique au-dessus de 25 km/h.
+    </div>
+    <div class="row">
+      <button class="btn" id="newPlan">+ NOUVEAU COUP</button>
+      <button class="btn warm" id="howBtn">COMMENT ÇA MARCHE</button>
+    </div>
+    <div id="plans" class="stack"></div>
+    <div id="history"></div>
+  </div>
+</section>
+
+<!-- EDITEUR -->
+<section class="screen" id="editor">
+  <div class="stack" style="max-width:520px;margin:0 auto">
+    <div class="row" style="justify-content:space-between">
+      <button class="icon-btn" id="edBack" aria-label="Retour"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <div class="d" style="font-size:18px">Monter le coup</div>
+      <button class="icon-btn" id="edSave" aria-label="Enregistrer" style="background:var(--cash)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg></button>
+    </div>
+    <div class="pn stack">
+      <label class="f">Nom du coup<input class="in" id="edName" maxlength="60"></label>
+      <label class="f">Ton pseudo (le cerveau)<input class="in" id="edAuthor" maxlength="30"></label>
+      <label class="f"><span>Temps limite : <b id="edTimeLbl"></b> min</span><input type="range" id="edTime" min="10" max="240" step="5"></label>
+    </div>
+    <div class="row" style="justify-content:space-between"><h2>Étapes</h2><span class="muted">Elles se jouent dans l'ordre</span></div>
+    <div id="edSteps" class="stack"></div>
+    <button class="btn" id="addStep">+ AJOUTER UNE ÉTAPE</button>
+  </div>
+</section>
+
+<!-- ETAPE -->
+<section class="screen" id="stepEd">
+  <div class="stack" style="max-width:520px;margin:0 auto">
+    <div class="row" style="justify-content:space-between">
+      <button class="icon-btn" id="stBack" aria-label="Annuler"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      <div class="d" style="font-size:18px">Étape</div>
+      <button class="icon-btn" id="stOk" aria-label="Valider l'étape" style="background:var(--cash)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg></button>
+    </div>
+    <div class="chips" id="stKinds"></div>
+    <div class="pn stack">
+      <label class="f">Titre<input class="in" id="stTitle" maxlength="60" placeholder="Ex. : Récupérer le plan"></label>
+      <label class="f"><span id="stHintLbl">Indice</span><textarea class="in" id="stHint" rows="2" maxlength="200"></textarea></label>
+      <label class="f" id="stAnsWrap">Réponse attendue<input class="in" id="stAnswer" maxlength="60" autocapitalize="off"></label>
+      <label class="f"><span>Butin : <b id="stPtsLbl"></b> pts</span><input type="range" id="stPts" min="25" max="500" step="25"></label>
+    </div>
+    <div class="pn stack">
+      <div class="row" style="justify-content:space-between"><h2>Lieu</h2><span class="muted">Touche la carte</span></div>
+      <div class="mapbox" id="stMap"></div>
+      <button class="btn ghost" id="stHere">PLACER SUR MA POSITION</button>
+      <label class="f"><span>Zone de validation : <b id="stRadLbl"></b> m</span><input type="range" id="stRad" min="20" max="150" step="5"></label>
+    </div>
+    <button class="btn ghost" id="stDel" style="color:#FF8A8A">SUPPRIMER L'ÉTAPE</button>
+  </div>
+</section>
+
+<!-- PARTIE -->
+<section class="screen" id="game">
+  <div id="gmap"></div>
+  <div class="hud top">
+    <div class="row">
+      <button class="icon-btn" id="gQuit" aria-label="Abandonner"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
+      <div class="cap" id="gTimer">00:00</div>
+      <div style="flex:1"></div>
+      <div class="cap" style="color:var(--cash)" id="gLoot">0</div>
+    </div>
+    <div class="pn" id="gCard"></div>
+  </div>
+  <div class="pop" id="gPop" style="opacity:0">+100</div>
+  <div class="hud bot">
+    <button class="btn ghost" id="gCenter" style="flex:none;align-self:flex-end;min-height:44px">RECENTRER</button>
+    <div id="gAction" style="display:flex"></div>
+  </div>
+</section>
+
+<!-- FIN -->
+<section class="screen" id="end">
+  <div class="stack" style="max-width:520px;margin:0 auto;text-align:center;align-items:center;padding-top:30px">
+    <h1 id="endTitle">COUP RÉUSSI</h1>
+    <div class="d" id="endPts" style="font-size:84px;line-height:1;color:var(--cash);text-shadow:0 5px 0 #0d3b24;margin-top:12px">0</div>
+    <div style="font-weight:800;font-size:12px;letter-spacing:.06em">POINTS DE BUTIN</div>
+    <div class="pn" id="endStats" style="width:100%;text-align:left"></div>
+    <button class="btn" id="endShare" style="width:100%">PARTAGER MON SCORE</button>
+    <button class="btn warm" id="endHome" style="width:100%">RETOUR</button>
+  </div>
+</section>
+
+<!-- OVERLAYS -->
+<div class="overlay" id="ovShare"><div class="sheet stack">
+  <div class="d" style="font-size:24px;text-align:center" id="shName"></div>
+  <div class="muted" style="text-align:center">Ton crew scanne ce code avec l'appareil photo, ou ouvre le lien. Le plan s'ajoute tout seul.</div>
+  <div class="qr" id="shQr"></div>
+  <button class="btn" id="shSend">ENVOYER LE PLAN</button>
+  <button class="btn warm" id="shCopy">COPIER LE LIEN</button>
+  <button class="btn ghost" data-close="ovShare">FERMER</button>
+</div></div>
+
+<div class="overlay" id="ovRiddle"><div class="sheet stack pn">
+  <div class="d" style="font-size:20px;color:var(--third)">CODE DU COFFRE</div>
+  <div id="rdQ" style="font-weight:700"></div>
+  <input class="in" id="rdA" autocapitalize="off" autocomplete="off" placeholder="Ta réponse">
+  <div id="rdErr" style="color:#FF8A8A;font-weight:700;display:none">Mauvais code. Réessaie.</div>
+  <button class="btn third" id="rdOk">VALIDER</button>
+  <button class="btn ghost" data-close="ovRiddle">PLUS TARD</button>
+</div></div>
+
+<div class="overlay" id="ovPause" style="z-index:950"><div class="sheet stack" style="text-align:center;align-items:center">
+  <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><path d="M5 17h14v-5l-2-5H7l-2 5zM7 17v2M17 17v2"/><circle cx="8" cy="14" r="1"/><circle cx="16" cy="14" r="1"/></svg>
+  <div class="d" style="font-size:32px">PAUSE</div>
+  <div>Tu te déplaces trop vite. Braquage IRL se joue à pied : gare-toi ou laisse le volant.</div>
+</div></div>
+
+<div class="overlay" id="ovThemes"><div class="sheet stack">
+  <div class="d" style="font-size:26px;text-align:center">Thèmes</div>
+  <div id="themeGrid" style="display:grid;grid-template-columns:1fr 1fr;gap:12px"></div>
+  <button class="btn ghost" data-close="ovThemes">FERMER</button>
+</div></div>
+
+<div class="overlay" id="ovHow"><div class="sheet stack pn">
+  <div class="d" style="font-size:22px">Comment ça marche</div>
+  <div><b>1. Monte le coup.</b> Place des étapes sur la carte : une <b>planque</b> à rejoindre, un <b>repérage</b> à photographier ou un <b>coffre</b> à ouvrir avec la bonne réponse trouvée sur place.</div>
+  <div><b>2. Envoie le plan.</b> QR code ou lien : ton crew l'ouvre et le plan s'ajoute, sans compte.</div>
+  <div><b>3. Fonce.</b> Le lieu suivant n'apparaît qu'une fois l'étape réussie. Butin + 5 pts par minute restante.</div>
+  <div class="muted">Astuce : dans Safari, Partager > Sur l'écran d'accueil pour l'avoir comme une vraie appli.</div>
+  <button class="btn" data-close="ovHow">COMPRIS</button>
+</div></div>
+
+<div class="overlay" id="ovConfirm"><div class="sheet stack pn">
+  <div id="cfMsg" style="font-weight:700"></div>
+  <button class="btn" id="cfYes" style="background:#FF8A8A">OUI</button>
+  <button class="btn ghost" data-close="ovConfirm">NON</button>
+</div></div>
+
+<input type="file" id="photoIn" accept="image/*" capture="environment" hidden>
+<div class="toast" id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+{
+// ---------- Outils ----------
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+};
+const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+const toast = msg => { const t = $('toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = 'none', 2600); };
+const show = id => { document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id)); window.scrollTo(0, 0); };
+const open = id => $(id).classList.add('on');
+const close = id => $(id).classList.remove('on');
+document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => close(b.dataset.close));
+const dist = (a, b, c, d) => { const R = 6371000, r = Math.PI / 180, x = (c - a) * r, y = (d - b) * r;
+  const h = Math.sin(x / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin(y / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
+const fmtD = m => m < 1000 ? `${Math.max(10, Math.round(m / 10) * 10)} m` : `${(m / 1000).toFixed(1).replace('.', ',')} km`;
+const clock = s => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+  return (h ? h + ':' + String(m).padStart(2, '0') : String(m).padStart(2, '0')) + ':' + String(x).padStart(2, '0'); };
+const norm = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+// ---------- Thèmes ----------
+const THEMES = {
+  sunset: { name: 'Coucher de soleil', warm: '#FFC46B', accent: '#FF5F6D', route: '#2EF2D0', third: '#C04BD9', ink: '#2A0F1F', panel: 'rgba(22,12,38,.86)',
+    sky: 'linear-gradient(180deg,#FFA24C 0%,#FF5F6D 24%,#7A2E6E 50%,#1B1535 74%,#120E26 100%)', tiles: 'sepia(.25) hue-rotate(235deg) saturate(1.6) brightness(1.15)' },
+  neon: { name: 'Néon de nuit', warm: '#FFB300', accent: '#FF2D95', route: '#00E5FF', third: '#7C4DFF', ink: '#0A0A12', panel: 'rgba(11,11,20,.88)',
+    sky: 'linear-gradient(180deg,#0A0A12,#0F0F1E 40%,#1A0B24 75%,#0A0A12)', tiles: 'brightness(1.1) contrast(1.1)' },
+  lagoon: { name: 'Lagon', warm: '#FFD166', accent: '#FF7B54', route: '#06D6A0', third: '#118AB2', ink: '#062F3D', panel: 'rgba(6,52,70,.86)',
+    sky: 'linear-gradient(180deg,#7FDBFF,#39C3D6 25%,#118AB2 50%,#0B5C7A 75%,#073B4C)', tiles: 'sepia(.3) hue-rotate(150deg) saturate(1.3) brightness(1.2)' },
+  chrome: { name: 'Chrome', warm: '#E6E6E6', accent: '#FFFFFF', route: '#FFFFFF', third: '#9A9A9A', ink: '#000000', panel: 'rgba(17,17,17,.88)',
+    sky: 'linear-gradient(180deg,#2B2B2B,#1A1A1A 40%,#0A0A0A 80%,#000)', tiles: 'grayscale(1) brightness(1.1)' }
+};
+let themeId = store.get('bq.theme', 'sunset');
+function applyTheme(id) {
+  themeId = THEMES[id] ? id : 'sunset';
+  const t = THEMES[themeId], r = document.documentElement.style;
+  for (const k of ['warm', 'accent', 'route', 'third', 'ink', 'panel', 'sky', 'tiles']) r.setProperty('--' + k, t[k]);
+  document.querySelector('meta[name=theme-color]').content = t.accent;
+  store.set('bq.theme', themeId);
+}
+function renderThemes() {
+  $('themeGrid').innerHTML = Object.entries(THEMES).map(([id, t]) => `
+    <button class="theme${id === themeId ? ' sel' : ''}" data-theme="${id}">
+      <div class="swatch" style="background:${t.sky}"></div>
+      <div style="font-weight:800;font-size:14px">${t.name}</div>
+      <div class="muted">${id === themeId ? 'Activé' : 'Gratuit pendant la bêta'}</div>
+    </button>`).join('');
+  $('themeGrid').querySelectorAll('[data-theme]').forEach(b => b.onclick = () => { applyTheme(b.dataset.theme); renderThemes(); });
+}
+$('openThemes').onclick = () => { renderThemes(); open('ovThemes'); };
+applyTheme(themeId);
+
+// ---------- Données ----------
+const KINDS = {
+  reach: { label: 'Planque', long: 'Rejoindre le lieu', color: 'var(--route)', hint: 'Indice pour trouver le lieu',
+    svg: '<path d="M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/>' },
+  photo: { label: 'Repérage', long: 'Prendre une photo', color: 'var(--warm)', hint: 'Quoi photographier (ex. : la fontaine aux lions)',
+    svg: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>' },
+  riddle: { label: 'Code du coffre', long: 'Résoudre une énigme', color: 'var(--third)', hint: "L'énigme (ex. : quelle année est gravée sur la porte ?)",
+    svg: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>' }
+};
+const ico = (k, size = 18, color = 'currentColor') =>
+  `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" style="stroke:${color}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${KINDS[k].svg}</svg>`;
+
+let plans = store.get('bq.plans', []);
+let results = store.get('bq.results', []);
+const savePlans = () => store.set('bq.plans', plans);
+
+// Partage : tout le plan tient dans le lien (après le #, rien n'est envoyé à un serveur)
+function encodePlan(p) {
+  const compact = { n: p.name, a: p.author, t: p.time, s: p.steps.map(s => [s.kind[0], s.title, s.hint, s.answer, +s.lat.toFixed(6), +s.lng.toFixed(6), s.radius, s.points]) };
+  const b = btoa(unescape(encodeURIComponent(JSON.stringify(compact))));
+  return location.origin + location.pathname + '#p=' + b.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function decodePlan(code) {
+  try {
+    let b = code.replace(/-/g, '+').replace(/_/g, '/'); while (b.length % 4) b += '=';
+    const c = JSON.parse(decodeURIComponent(escape(atob(b))));
+    const km = { r: 'reach', p: 'photo', c: 'riddle' };
+    return { id: uid(), name: String(c.n || 'Coup reçu').slice(0, 60), author: String(c.a || '').slice(0, 30), time: Math.min(240, Math.max(10, +c.t || 60)),
+      steps: (c.s || []).slice(0, 30).map(s => ({ id: uid(), kind: km[s[0]] || 'reach', title: String(s[1] || ''), hint: String(s[2] || ''), answer: String(s[3] || ''),
+        lat: +s[4], lng: +s[5], radius: Math.min(150, Math.max(20, +s[6] || 40)), points: Math.min(1000, Math.max(25, +s[7] || 100)) })).filter(s => isFinite(s.lat) && isFinite(s.lng)) };
+  } catch { return null; }
+}
+function importFromHash() {
+  const m = location.hash.match(/#p=([\w-]+)/);
+  if (!m) return;
+  const p = decodePlan(m[1]);
+  history.replaceState(null, '', location.pathname);
+  if (!p || !p.steps.length) return toast('Lien de plan invalide.');
+  const same = plans.find(x => x.name === p.name && JSON.stringify(x.steps.map(s => [s.lat, s.lng])) === JSON.stringify(p.steps.map(s => [s.lat, s.lng])));
+  if (same) return toast(`« ${p.name} » est déjà dans tes coups.`);
+  p.received = true;
+  plans.unshift(p); savePlans(); renderHome();
+  toast(`Plan « ${p.name} » reçu ! Appuie sur Lancer.`);
+}
+window.addEventListener('hashchange', importFromHash);
+
+// ---------- Accueil ----------
+function renderHome() {
+  const best = id => results.filter(r => r.planId === id).sort((a, b) => b.points - a.points)[0];
+  $('plans').innerHTML = plans.length ? plans.map(p => {
+    const b = best(p.id), tot = p.steps.reduce((s, x) => s + x.points, 0);
+    return `<div class="pn stack">
+      <div>
+        <div style="font-size:17px;font-weight:800">${esc(p.name)}</div>
+        <div class="muted">${p.received && p.author ? 'Reçu de ' + esc(p.author) + ' · ' : ''}${p.steps.length} étapes · ${p.time} min · ${tot} pts</div>
+        ${b ? `<div style="font-size:12px;font-weight:800;color:var(--cash)">Record : ${b.points} pts en ${clock(b.seconds)}</div>` : ''}
+      </div>
+      <div class="row">
+        <button class="btn cash" data-play="${p.id}" ${p.steps.length ? '' : 'disabled'}>LANCER</button>
+        <button class="btn warm" data-share="${p.id}" ${p.steps.length ? '' : 'disabled'}>PLAN</button>
+      </div>
+      <div class="row">
+        <button class="btn ghost" data-edit="${p.id}" style="min-height:40px;font-size:12px">MODIFIER</button>
+        <button class="btn ghost" data-del="${p.id}" style="min-height:40px;font-size:12px;color:#FF8A8A">SUPPRIMER</button>
+      </div>
+    </div>`;
+  }).join('') : `<div class="pn">Aucun coup pour l'instant. Crée le premier, ou ouvre le lien qu'un pote t'a envoyé.</div>`;
+  $('history').innerHTML = results.length ? `<div class="pn stack"><div class="d" style="font-size:15px">Derniers coups</div>${results.slice(0, 5).map(r =>
+    `<div class="row" style="justify-content:space-between;font-size:14px"><span style="color:${r.success ? 'var(--cash)' : '#FF8A8A'};font-weight:700">${r.success ? 'Réussi' : 'Raté'} · ${esc(r.name)}</span><b>${r.points} pts</b></div>`).join('')}</div>` : '';
+  const find = id => plans.find(p => p.id === id);
+  $('plans').querySelectorAll('[data-play]').forEach(b => b.onclick = () => startGame(find(b.dataset.play)));
+  $('plans').querySelectorAll('[data-share]').forEach(b => b.onclick = () => openShare(find(b.dataset.share)));
+  $('plans').querySelectorAll('[data-edit]').forEach(b => b.onclick = () => openEditor(find(b.dataset.edit)));
+  $('plans').querySelectorAll('[data-del]').forEach(b => b.onclick = () => confirmBox(`Supprimer « ${find(b.dataset.del).name} » ?`, () => {
+    plans = plans.filter(p => p.id !== b.dataset.del); savePlans(); renderHome(); }));
+}
+function confirmBox(msg, yes) { $('cfMsg').textContent = msg; $('cfYes').onclick = () => { close('ovConfirm'); yes(); }; open('ovConfirm'); }
+$('howBtn').onclick = () => open('ovHow');
+$('newPlan').onclick = () => openEditor(null);
+
+// ---------- Position ----------
+let pos = null, watchId = null;
+function startGPS() {
+  if (watchId !== null || !navigator.geolocation) return;
+  watchId = navigator.geolocation.watchPosition(p => { pos = p.coords; onPos(); },
+    e => { if (e.code === 1) toast('Active la localisation pour Safari : Réglages > Confidentialité > Service de localisation.'); },
+    { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
+}
+let onPos = () => {};
+
+// ---------- Leaflet ----------
+const TILE = 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
+const ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/">CARTO</a>';
+const newMap = el => { const m = L.map(el, { zoomControl: false, attributionControl: true }); L.tileLayer(TILE, { attribution: ATTR, maxZoom: 19, subdomains: 'abcd' }).addTo(m); return m; };
+const kindIcon = k => L.divIcon({ className: '', iconSize: [40, 40], iconAnchor: [20, 20],
+  html: `<div class="blip" style="background:${KINDS[k].color};box-shadow:0 0 14px ${KINDS[k].color}">${ico(k, 18, 'var(--ink)')}</div>` });
+const playerIcon = deg => L.divIcon({ className: 'player', iconSize: [28, 34], iconAnchor: [14, 17],
+  html: `<svg width="28" height="34" viewBox="0 0 26 32" style="transform:rotate(${deg || 0}deg)"><path d="M13 1L25 31 13 23 1 31z" fill="#fff" style="stroke:var(--accent)" stroke-width="2.6" stroke-linejoin="round"/></svg>` });
+
+// ---------- Éditeur ----------
+let draft = null, stepDraft = null, stepMap = null, stepMarker = null, stepCircle = null;
+function openEditor(plan) {
+  draft = plan ? JSON.parse(JSON.stringify(plan)) : { id: uid(), name: 'Le coup du siècle', author: store.get('bq.author', ''), time: 45, steps: [] };
+  $('edName').value = draft.name; $('edAuthor').value = draft.author; $('edTime').value = draft.time; $('edTimeLbl').textContent = draft.time;
+  renderSteps(); show('editor'); startGPS();
+}
+$('edTime').oninput = e => { draft.time = +e.target.value; $('edTimeLbl').textContent = draft.time; };
+function renderSteps() {
+  $('edSteps').innerHTML = draft.steps.length ? draft.steps.map((s, i) => `
+    <div class="pn row">
+      <div class="blip" style="width:36px;height:36px;border-width:2px;background:${KINDS[s.kind].color};flex:none">${ico(s.kind, 16, 'var(--ink)')}</div>
+      <button style="flex:1;text-align:left;background:none;border:0;padding:0" data-st="${i}">
+        <div style="font-weight:800">${i + 1}. ${esc(s.title || KINDS[s.kind].label)}</div>
+        <div class="muted">${KINDS[s.kind].long} · ${s.points} pts</div>
+      </button>
+      <button class="icon-btn" style="width:36px;height:36px" data-up="${i}" aria-label="Monter" ${i ? '' : 'disabled'}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
+    </div>`).join('') : `<div class="pn muted">Ajoute au moins une étape. Choisis des lieux publics, accessibles à pied.</div>`;
+  $('edSteps').querySelectorAll('[data-st]').forEach(b => b.onclick = () => openStep(+b.dataset.st));
+  $('edSteps').querySelectorAll('[data-up]').forEach(b => b.onclick = () => { const i = +b.dataset.up; [draft.steps[i - 1], draft.steps[i]] = [draft.steps[i], draft.steps[i - 1]]; renderSteps(); });
+}
+$('edBack').onclick = () => { show('home'); };
+$('edSave').onclick = () => {
+  draft.name = $('edName').value.trim() || 'Le coup du siècle';
+  draft.author = $('edAuthor').value.trim(); store.set('bq.author', draft.author);
+  const i = plans.findIndex(p => p.id === draft.id);
+  if (i >= 0) plans[i] = draft; else plans.unshift(draft);
+  savePlans(); renderHome(); show('home'); toast('Coup enregistré.');
+};
+$('addStep').onclick = () => openStep(-1);
+
+function openStep(i) {
+  const c = pos ? [pos.latitude, pos.longitude] : (draft.steps.at(-1) ? [draft.steps.at(-1).lat, draft.steps.at(-1).lng] : [48.8566, 2.3522]);
+  stepDraft = i >= 0 ? { ...draft.steps[i], _i: i } : { id: uid(), kind: 'reach', title: '', hint: '', answer: '', lat: c[0], lng: c[1], radius: 40, points: 100, _i: -1 };
+  $('stTitle').value = stepDraft.title; $('stHint').value = stepDraft.hint; $('stAnswer').value = stepDraft.answer;
+  $('stPts').value = stepDraft.points; $('stPtsLbl').textContent = stepDraft.points;
+  $('stRad').value = stepDraft.radius; $('stRadLbl').textContent = stepDraft.radius;
+  $('stDel').style.display = i >= 0 ? '' : 'none';
+  renderKinds(); show('stepEd');
+  setTimeout(() => {
+    if (!stepMap) {
+      stepMap = newMap('stMap');
+      stepMap.on('click', e => { stepDraft.lat = e.latlng.lat; stepDraft.lng = e.latlng.lng; placeStep(false); });
+    }
+    stepMap.invalidateSize(); placeStep(true);
+  }, 30);
+}
+function renderKinds() {
+  $('stKinds').innerHTML = Object.entries(KINDS).map(([k, v]) => `<button class="chip${stepDraft.kind === k ? ' sel' : ''}" data-k="${k}"><span style="color:${v.color};display:flex">${ico(k, 16)}</span>${v.label}</button>`).join('');
+  $('stKinds').querySelectorAll('[data-k]').forEach(b => b.onclick = () => { stepDraft.kind = b.dataset.k; renderKinds(); placeStep(false); });
+  $('stHintLbl').textContent = KINDS[stepDraft.kind].hint;
+  $('stAnsWrap').style.display = stepDraft.kind === 'riddle' ? '' : 'none';
+}
+function placeStep(center) {
+  const ll = [stepDraft.lat, stepDraft.lng];
+  if (stepMarker) stepMarker.remove(); if (stepCircle) stepCircle.remove();
+  const col = getComputedStyle(document.documentElement).getPropertyValue(KINDS[stepDraft.kind].color.slice(4, -1)).trim();
+  stepCircle = L.circle(ll, { radius: stepDraft.radius, color: col, weight: 2, fillOpacity: .2 }).addTo(stepMap);
+  stepMarker = L.marker(ll, { icon: kindIcon(stepDraft.kind) }).addTo(stepMap);
+  if (center) stepMap.setView(ll, 17);
+}
+$('stPts').oninput = e => { stepDraft.points = +e.target.value; $('stPtsLbl').textContent = stepDraft.points; };
+$('stRad').oninput = e => { stepDraft.radius = +e.target.value; $('stRadLbl').textContent = stepDraft.radius; placeStep(false); };
+$('stHere').onclick = () => { if (!pos) { startGPS(); return toast('Position en cours de recherche…'); } stepDraft.lat = pos.latitude; stepDraft.lng = pos.longitude; placeStep(true); };
+$('stBack').onclick = () => show('editor');
+$('stDel').onclick = () => { draft.steps.splice(stepDraft._i, 1); renderSteps(); show('editor'); };
+$('stOk').onclick = () => {
+  stepDraft.title = $('stTitle').value.trim(); stepDraft.hint = $('stHint').value.trim(); stepDraft.answer = $('stAnswer').value.trim();
+  if (stepDraft.kind === 'riddle' && !stepDraft.answer) return toast("Indique la réponse de l'énigme.");
+  const { _i, ...s } = stepDraft;
+  if (_i >= 0) draft.steps[_i] = s; else draft.steps.push(s);
+  renderSteps(); show('editor');
+};
+
+// ---------- Partage ----------
+let shareUrl = '', sharePlan = null;
+function openShare(p) {
+  sharePlan = p; shareUrl = encodePlan(p);
+  $('shName').textContent = p.name; $('shQr').innerHTML = '';
+  try { new QRCode($('shQr'), { text: shareUrl, width: 250, height: 250, correctLevel: QRCode.CorrectLevel.L }); }
+  catch { $('shQr').innerHTML = '<div style="color:#000">Plan trop long pour un QR code : envoie le lien.</div>'; }
+  open('ovShare');
+}
+$('shSend').onclick = async () => {
+  if (navigator.share) { try { await navigator.share({ title: 'Braquage IRL', text: `Rejoins mon coup « ${sharePlan.name} » sur Braquage IRL`, url: shareUrl }); } catch {} }
+  else $('shCopy').click();
+};
+$('shCopy').onclick = async () => { try { await navigator.clipboard.writeText(shareUrl); toast('Lien copié !'); } catch { prompt('Copie ce lien :', shareUrl); } };
+
+// ---------- Partie ----------
+let G = null, gMap = null, gStepLayer = null, gPlayer = null, gTick = null, wake = null, followMe = true;
+function startGame(plan) {
+  G = { plan, i: 0, start: Date.now(), earned: 0, bonus: 0, over: false, timedOut: false, paused: false };
+  show('game'); startGPS();
+  setTimeout(() => {
+    if (!gMap) {
+      gMap = newMap('gmap');
+      gMap.on('dragstart', () => followMe = false);
+    }
+    gMap.invalidateSize(); followMe = true;
+    const s = plan.steps[0]; gMap.setView(pos ? [pos.latitude, pos.longitude] : [s.lat, s.lng], 17);
+    drawStep(); onPos();
+  }, 30);
+  try { navigator.wakeLock?.request('screen').then(w => wake = w).catch(() => {}); } catch {}
+  clearInterval(gTick); gTick = setInterval(tick, 1000); tick();
+}
+const cur = () => G && G.plan.steps[G.i];
+const remaining = () => G.plan.time * 60 - (Date.now() - G.start) / 1000;
+function tick() {
+  if (!G || G.over) return;
+  const r = remaining();
+  $('gTimer').textContent = clock(r);
+  $('gTimer').style.color = r < 300 ? '#FF8A8A' : '#fff';
+  if (r <= 0) finish(true);
+}
+function drawStep() {
+  if (gStepLayer) gStepLayer.remove();
+  const s = cur(); if (!s) return;
+  const col = getComputedStyle(document.documentElement).getPropertyValue(KINDS[s.kind].color.slice(4, -1)).trim();
+  gStepLayer = L.layerGroup([L.circle([s.lat, s.lng], { radius: s.radius, color: col, weight: 3, fillOpacity: .22 }), L.marker([s.lat, s.lng], { icon: kindIcon(s.kind) })]).addTo(gMap);
+  $('gLoot').textContent = G.earned;
+  renderCard();
+}
+function inRange() {
+  const s = cur(); if (!s || !pos) return false;
+  return dist(pos.latitude, pos.longitude, s.lat, s.lng) <= s.radius + Math.min(30, pos.accuracy || 0);
+}
+function renderCard() {
+  const s = cur(); if (!s) return;
+  const d = pos ? fmtD(dist(pos.latitude, pos.longitude, s.lat, s.lng)) : '…';
+  $('gCard').innerHTML = `<div class="row" style="justify-content:space-between"><div style="font-size:12px;font-weight:800;color:${KINDS[s.kind].color}">ÉTAPE ${G.i + 1}/${G.plan.steps.length} · ${KINDS[s.kind].label.toUpperCase()}</div><div class="d" style="font-size:15px">${d}</div></div>
+    <div style="font-size:19px;font-weight:800;margin-top:4px">${esc(s.title || KINDS[s.kind].long)}</div>
+    ${s.hint ? `<div style="font-size:14px;color:rgba(255,255,255,.85)">${esc(s.hint)}</div>` : ''}`;
+  const ok = inRange();
+  $('gAction').innerHTML = !ok ? `<div class="btn ghost" style="font-family:Inter;font-weight:700">Rejoins la zone pour agir</div>`
+    : s.kind === 'reach' ? `<button class="btn cash" id="gDo">PLANQUE ATTEINTE</button>`
+    : s.kind === 'photo' ? `<button class="btn warm" id="gDo">${ico('photo', 18, 'var(--ink)')} PRENDRE LA PHOTO</button>`
+    : `<button class="btn third" id="gDo">${ico('riddle', 18, 'var(--ink)')} OUVRIR LE COFFRE</button>`;
+  const b = $('gDo'); if (b) b.onclick = act;
+}
+function act() {
+  const s = cur(); if (!s || !inRange()) return;
+  if (s.kind === 'reach') complete();
+  else if (s.kind === 'photo') $('photoIn').click();
+  else { $('rdQ').textContent = s.hint || 'Trouve le code sur place.'; $('rdA').value = ''; $('rdErr').style.display = 'none'; open('ovRiddle'); setTimeout(() => $('rdA').focus(), 100); }
+}
+$('photoIn').onchange = e => { if (e.target.files && e.target.files[0]) complete(); e.target.value = ''; };
+$('rdOk').onclick = () => {
+  if (norm($('rdA').value) === norm(cur().answer)) { close('ovRiddle'); complete(); }
+  else { $('rdErr').style.display = ''; navigator.vibrate?.(200); }
+};
+$('rdA').onkeydown = e => { if (e.key === 'Enter') $('rdOk').click(); };
+function complete() {
+  const s = cur(); if (!s || G.over) return;
+  G.earned += s.points; G.i++;
+  navigator.vibrate?.([80, 40, 120]);
+  const p = $('gPop'); p.textContent = '+' + s.points; p.style.opacity = 1; setTimeout(() => p.style.opacity = 0, 1400);
+  if (G.i >= G.plan.steps.length) finish(false); else drawStep();
+}
+function finish(timedOut) {
+  if (!G || G.over) return;
+  G.over = true; G.timedOut = timedOut; clearInterval(gTick);
+  if (!timedOut) G.bonus = Math.floor(Math.max(0, remaining()) / 60) * 5;
+  try { wake?.release(); } catch {}
+  const secs = Math.floor((Date.now() - G.start) / 1000), total = G.earned + G.bonus, success = !timedOut && G.i >= G.plan.steps.length;
+  const prev = results.filter(r => r.planId === G.plan.id).reduce((m, r) => Math.max(m, r.points), -1);
+  results.unshift({ planId: G.plan.id, name: G.plan.name, points: total, seconds: secs, done: G.i, total: G.plan.steps.length, success, date: Date.now() });
+  results = results.slice(0, 50); store.set('bq.results', results);
+  $('endTitle').textContent = success ? 'COUP RÉUSSI' : 'COUP RATÉ';
+  $('endPts').textContent = total;
+  $('endStats').innerHTML = [['Étapes', `${G.i}/${G.plan.steps.length}`], ['Temps', clock(secs)], ['Bonus rapidité', '+' + G.bonus],
+    ['Record du plan', total > prev ? '<span style="color:var(--warm)">Nouveau !</span>' : prev + ' pts']]
+    .map(([a, b]) => `<div class="row" style="justify-content:space-between;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.1);font-weight:700"><span>${a}</span><span>${b}</span></div>`).join('');
+  G.shareText = `J'ai raflé ${total} pts sur « ${G.plan.name} » en ${clock(secs)} dans Braquage IRL. Tu fais mieux ?`;
+  close('ovPause'); renderHome(); show('end');
+}
+$('gQuit').onclick = () => confirmBox('Abandonner le coup ?', () => finish(true));
+$('gCenter').onclick = () => { followMe = true; if (pos) gMap.setView([pos.latitude, pos.longitude], Math.max(gMap.getZoom(), 16)); };
+$('endHome').onclick = () => show('home');
+$('endShare').onclick = async () => {
+  const url = location.origin + location.pathname;
+  if (navigator.share) { try { await navigator.share({ text: G.shareText, url }); } catch {} }
+  else { try { await navigator.clipboard.writeText(G.shareText + ' ' + url); toast('Score copié !'); } catch {} }
+};
+
+onPos = () => {
+  if (!G || G.over || !pos || !gMap) return;
+  const ll = [pos.latitude, pos.longitude];
+  const deg = pos.heading && pos.speed > 0.5 ? pos.heading : 0;
+  if (!gPlayer) gPlayer = L.marker(ll, { icon: playerIcon(deg), zIndexOffset: 1000 }).addTo(gMap);
+  else { gPlayer.setLatLng(ll); gPlayer.setIcon(playerIcon(deg)); }
+  if (followMe) gMap.panTo(ll, { animate: true });
+  const fast = (pos.speed || 0) * 3.6 > 25;
+  $('ovPause').classList.toggle('on', fast);
+  if (fast) return;
+  const s = cur();
+  if (s && s.kind === 'reach' && inRange()) complete(); else renderCard();
+};
+
+// ---------- Démarrage ----------
+renderHome();
+importFromHash();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+{
+  "name": "Braquage IRL",
+  "short_name": "Braquage IRL",
+  "description": "Jeu de piste en ville entre potes : monte le coup, envoie le plan, rafle le butin.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#120E26",
+  "theme_color": "#FF5F6D",
+  "lang": "fr",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
