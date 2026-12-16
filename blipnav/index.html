@@ -93,6 +93,7 @@ body.stream #radar{width:min(94vw,62vh)}
 body.stream.green #hud{background:#00B140}
 #streamExit{display:none;position:fixed;left:12px;bottom:calc(env(safe-area-inset-bottom) + 12px);z-index:800;opacity:.4}
 body.stream #streamExit{display:flex}
+#wxChip{position:absolute;left:-4px;top:-4px;z-index:700;height:34px;border-radius:12px;background:var(--panel);border:0;color:#fff;display:flex;align-items:center;gap:5px;padding:0 10px;font:800 13px Inter,system-ui}
 #lvlChip{position:absolute;left:-4px;bottom:-4px;z-index:700;height:40px;border-radius:12px;background:var(--panel);display:flex;align-items:center;padding:0 10px;font:400 13px Bungee,system-ui;color:var(--warm)}
 .other{display:flex;flex-direction:column;align-items:center;pointer-events:none}
 .other span{margin-top:2px;background:rgba(0,0,0,.7);color:#fff;font:700 10px Inter,system-ui;padding:1px 6px;border-radius:99px;white-space:nowrap}
@@ -165,9 +166,10 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
     </div>
     <div id="north"><b>N</b></div>
     <button class="v3d" id="r3d" style="right:-4px;bottom:-4px" aria-label="Basculer 3D ou 2D">3D</button>
+    <button id="wxChip" aria-label="Météo" style="display:none"></button>
     <div id="lvlChip">NIV 1</div>
     <div id="playersChip"></div>
-    <div id="privChip" style="position:absolute;left:-4px;top:-4px;z-index:700;height:34px;border-radius:12px;background:var(--panel);display:none;align-items:center;gap:6px;padding:0 10px;font:700 12px Inter,system-ui"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FFC46B" stroke-width="2.6" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Zone privée : invisible</div>
+    <div id="privChip" style="position:absolute;left:-4px;top:40px;z-index:700;height:34px;border-radius:12px;background:var(--panel);display:none;align-items:center;gap:6px;padding:0 10px;font:700 12px Inter,system-ui"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FFC46B" stroke-width="2.6" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Zone privée : invisible</div>
   </div></div>
   <div class="pn row" id="speedBox">
     <div><div class="big" id="spd">0</div><div style="font-size:11px;font-weight:800;color:var(--warm)">KM/H</div></div>
@@ -422,6 +424,14 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
   <div class="muted">Ton avis est public, avec ton pseudo. Reste respectueux : pas d'insultes ni d'infos perso.</div>
   <button class="btn" id="rvSend">PUBLIER</button>
   <button class="btn ghost" data-close="ovReview">ANNULER</button>
+</div></div>
+<div class="overlay" id="ovWx"><div class="sheet pn">
+  <div class="d" style="font-size:22px;text-align:center">Météo en direct</div>
+  <div id="wxNow" style="display:flex;align-items:center;gap:14px;justify-content:center"></div>
+  <div id="wxHours" style="display:flex;gap:8px;overflow-x:auto;padding-bottom:4px"></div>
+  <div class="muted" id="wxNote"></div>
+  <div class="muted" style="text-align:center">Données : Open-Meteo</div>
+  <button class="btn ghost" data-close="ovWx" style="color:#fff">FERMER</button>
 </div></div>
 <div class="overlay" id="ovCopilot"><div class="sheet pn" style="align-items:center;text-align:center">
   <div class="d" style="font-size:20px">Copilote</div>
@@ -2083,6 +2093,34 @@ Live.on((topic, d) => {
   if (key === rvOpen) renderReviews();
 });
 
+// ================= Météo en temps réel (Open-Meteo, sans clé) =================
+const WX = c => c === 0 ? ['☀️', 'Grand soleil'] : c <= 2 ? ['⛅', 'Quelques nuages'] : c === 3 ? ['☁️', 'Couvert'] : c <= 48 ? ['🌫️', 'Brouillard'] : c <= 57 ? ['🌦️', 'Bruine'] : c <= 67 ? ['🌧️', 'Pluie'] : c <= 77 ? ['❄️', 'Neige'] : c <= 82 ? ['🌧️', 'Averses'] : c <= 86 ? ['🌨️', 'Averses de neige'] : ['⛈️', 'Orage'];
+const WXNIGHT = { '☀️': '🌙', '⛅': '☁️' };
+let wx = null, wxAt = null, wxWarned = 0;
+async function loadWx(force) {
+  if (!pos) return; if (!force && wxAt && Date.now() - wxAt.t < 10 * 60000 && dist(wxAt.lat, wxAt.lng, pos.latitude, pos.longitude) < 5000) return;
+  wxAt = { t: Date.now(), lat: pos.latitude, lng: pos.longitude };
+  try {
+    wx = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${pos.latitude.toFixed(3)}&longitude=${pos.longitude.toFixed(3)}&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,is_day&hourly=temperature_2m,weather_code,precipitation_probability&forecast_hours=12&timezone=auto`);
+  } catch { wxAt.t -= 9 * 60000; return; }
+  renderWx();
+  // prévient si la pluie arrive dans l'heure
+  const c = wx.current, p = wx.hourly?.precipitation_probability || [];
+  if (c.weather_code < 51 && (p[1] ?? 0) >= 60 && Date.now() - wxWarned > 3 * 3600000) { wxWarned = Date.now(); say(S.lang === 'en' ? 'Heads up, rain is coming within the hour.' : "Attention, la pluie arrive dans moins d'une heure."); toast('🌧️ Pluie prévue dans moins d’une heure'); }
+}
+function wxIcon(code, day) { const [i] = WX(code); return day === 0 ? (WXNIGHT[i] || i) : i; }
+function renderWx() {
+  if (!wx?.current) return; const c = wx.current;
+  $('wxChip').style.display = 'flex'; $('wxChip').innerHTML = `<span style="font-size:16px">${wxIcon(c.weather_code, c.is_day)}</span>${Math.round(c.temperature_2m)}°`;
+  $('wxNow').innerHTML = `<span style="font-size:56px">${wxIcon(c.weather_code, c.is_day)}</span><div><div class="d" style="font-size:40px">${Math.round(c.temperature_2m)}°</div><div style="font-weight:700">${WX(c.weather_code)[1]}</div><div class="muted">Ressenti ${Math.round(c.apparent_temperature)}° · vent ${Math.round(c.wind_speed_10m)} km/h</div></div>`;
+  const h = wx.hourly || {};
+  $('wxHours').innerHTML = (h.time || []).slice(1, 9).map((t, i) => `<div style="flex:none;width:64px;text-align:center;background:rgba(255,255,255,.06);border-radius:14px;padding:8px 4px"><div class="muted">${t.slice(11, 13)} h</div><div style="font-size:24px">${wxIcon(h.weather_code[i + 1])}</div><div style="font-weight:800">${Math.round(h.temperature_2m[i + 1])}°</div><div class="muted" style="font-size:11px">💧${h.precipitation_probability?.[i + 1] ?? 0}%</div></div>`).join('');
+  const rain = (h.precipitation_probability || []).slice(1, 4).findIndex(v => v >= 60);
+  $('wxNote').textContent = c.weather_code >= 51 ? 'Route mouillée : garde tes distances.' : rain >= 0 ? `Pluie probable dans ${rain + 1} h.` : c.wind_speed_10m > 50 ? 'Vent fort : attention aux rafales.' : 'Pas de pluie prévue dans les 3 prochaines heures.';
+}
+$('wxChip').onclick = e => { e.stopPropagation(); renderWx(); $('ovWx').classList.add('on'); loadWx(true); };
+setInterval(() => loadWx(), 60000);
+
 // ================= 1. Mode convoi =================
 let convoy = null;     // { cid, lead, dest } ; positions des membres : crewPos
 const crewPos = new Map();   // id -> { lat, lng, t, mr, mf }
@@ -2171,9 +2209,9 @@ function notify(text, speak) { if (driving()) { quiet.push(speak || text); retur
 let stillSince = 0;
 setInterval(() => {
   if (!quiet.length || !pos) return;
-  if ((pos.speed || 0) * 3.6 < 3) { stillSince = stillSince || Date.now(); if (Date.now() - stillSince > 3000) { const list = quiet.splice(0, 5); say((S.lang === 'en' ? 'While you were driving: ' : 'Pendant que tu roulais : ') + list.join('. ')); toast(`${list.length} message${list.length > 1 ? 's' : ''} lu${list.length > 1 ? 's' : ''} à voix haute`); } }
+  if ((pos.speed || 0) * 3.6 < 3) { stillSince = stillSince || Date.now(); if (Date.now() - stillSince > 2000) { const list = quiet.splice(0, 5); say((S.lang === 'en' ? 'While you were driving: ' : 'Pendant que tu roulais : ') + list.join('. ')); toast(`${list.length} message${list.length > 1 ? 's' : ''} lu${list.length > 1 ? 's' : ''} à voix haute`); } }
   else stillSince = 0;
-}, 1500);
+}, 500);
 
 // ================= 5. Klaxon amical =================
 let lastHonk = {};
@@ -2482,7 +2520,7 @@ function onPos(p) {
   if (near) { $('zoneD').textContent = '~' + fmtD(Math.max(100, Math.ceil(near.d / 100) * 100)); if (!alerted.has(near.id)) { alerted.add(near.id); say(line('zone')); navigator.vibrate?.(300); } }
   // itinéraire
   if (route) { if (offRoute() && Date.now() - lastRoute > 8000) calcRoute(); else if (Date.now() - lastRoute > 60000) calcRoute(); }
-  updateNav(); checkMonument(); drawMeFull(); trackMove(); checkDaily(); checkCrates(); liveTick(); checkEvents(); ecoTick();
+  updateNav(); checkMonument(); drawMeFull(); trackMove(); checkDaily(); checkCrates(); liveTick(); checkEvents(); ecoTick(); loadWx();
   if (!drawCrates.done) { drawCrates.done = true; drawCrates(); }
 }
 let lastKmh = 0;
