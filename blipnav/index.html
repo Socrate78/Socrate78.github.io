@@ -118,7 +118,7 @@ body.stream #streamExit{display:flex}
     <div id="navIco" style="width:44px;height:44px;border-radius:14px;background:var(--route);display:flex;align-items:center;justify-content:center;flex:none"></div>
     <div style="flex:1;min-width:0">
       <div class="d" id="navDist" style="font-size:22px;line-height:1"></div>
-      <div id="navTxt" style="font-size:13px;font-weight:600;color:rgba(255,255,255,.85);margin-top:3px">Ouvre la carte pour placer un point</div>
+      <div id="navTxt" style="font-size:13px;font-weight:600;color:rgba(255,255,255,.85);margin-top:3px">Touche ici pour ouvrir la carte et placer un point</div>
     </div>
     <div id="navEta" style="text-align:right"></div>
   </div>
@@ -765,7 +765,7 @@ function offRoute() {
 function updateNav() {
   if (!route || !pos) {
     $('navIco').innerHTML = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="${css('ink')}" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11z"/><circle cx="12" cy="10" r="2"/></svg>`;
-    $('navDist').textContent = ''; $('navTxt').textContent = S.lang === 'en' ? 'Open the map to set a waypoint' : 'Ouvre la carte pour placer un point'; $('navEta').innerHTML = ''; return;
+    $('navDist').textContent = ''; $('navTxt').textContent = S.lang === 'en' ? 'Tap here to open the map and set a waypoint' : 'Touche ici pour ouvrir la carte et placer un point'; $('navEta').innerHTML = ''; return;
   }
   while (stepIdx < route.steps.length - 1 && dist(pos.latitude, pos.longitude, route.steps[stepIdx].lat, route.steps[stepIdx].lng) < 25) stepIdx++;
   const st = route.steps[Math.min(stepIdx, route.steps.length - 1)], d = dist(pos.latitude, pos.longitude, st.lat, st.lng);
@@ -824,7 +824,10 @@ function openFull() {
   if (!fmap) {
     const c = pos ? [pos.longitude, pos.latitude] : rmap.getCenter().toArray();
     fmap = newMap('fmap', { center: c, zoom: 15.5, pitch: is3D() ? 50 : 0 });
-    fmap.on('click', () => { $('card').style.display = 'none'; $('results').style.display = 'none'; });
+    fmap.on('click', e => {
+      if ($('card').style.display !== 'none' || $('results').style.display !== 'none') { $('card').style.display = 'none'; $('results').style.display = 'none'; marks.pin?.remove(); return; }
+      dropPin(e.lngLat.lat, e.lngLat.lng);
+    });
     fmap.on('idle', () => harvest(fmap));
     let mvT = null; fmap.on('moveend', () => { clearTimeout(mvT); mvT = setTimeout(() => { drawPOIs(); loadView(false); }, 400); });
   }
@@ -838,7 +841,7 @@ function drawMeFull() {
   if (!marks.fme) marks.fme = htmlMarker(html, [pos.longitude, pos.latitude]).addTo(fmap);
   else { marks.fme.setLngLat([pos.longitude, pos.latitude]); marks.fme.getElement().innerHTML = html; }
 }
-$('openMap').onclick = openFull;
+$('openMap').onclick = () => openFull();
 $('closeMap').onclick = () => $('full').classList.remove('on');
 $('goBtn').onclick = () => $('full').classList.remove('on');
 $('meBtn').onclick = () => pos && fmap.easeTo({ center: [pos.longitude, pos.latitude], zoom: 16 });
@@ -846,6 +849,25 @@ $('here').onclick = () => loadView(true);
 function renderChips() {
   $('chips').innerHTML = CATS.map(c => `<button class="chip${isOn(c[0]) ? '' : ' off'}" style="border-color:${isOn(c[0]) ? c[2] : 'transparent'}" data-c="${c[0]}"><span class="blip" style="width:22px;height:22px;background:${c[2]}">${glyph(c[0], 12)}</span>${c[1]}</button>`).join('');
   $('chips').querySelectorAll('[data-c]').forEach(b => b.onclick = () => { S.filters[b.dataset.c] = !isOn(b.dataset.c); saveS(); renderChips(); drawPOIs(); });
+}
+// Toucher la grande carte : place un point, puis « Y aller »
+async function dropPin(lat, lng) {
+  marks.pin?.remove();
+  marks.pin = htmlMarker('<div class="dest" style="width:22px;height:22px"></div>', [lng, lat]).addTo(fmap);
+  const d = pos ? ' · ' + fmtD(dist(pos.latitude, pos.longitude, lat, lng)) : '';
+  const show = name => {
+    $('card').innerHTML = `<div class="row"><div style="flex:1;min-width:0"><div style="font-weight:800;font-size:16px">${esc(name)}</div><div class="muted">Point placé sur la carte${d}</div></div></div>
+      <div class="row" style="margin-top:10px"><button class="btn" id="pinGo">Y ALLER</button></div>`;
+    $('card').style.display = 'block';
+    $('pinGo').onclick = () => { marks.pin?.remove(); setDest({ name, lat, lng }); };
+  };
+  show(S.lang === 'en' ? 'Dropped pin' : 'Point sur la carte');
+  try {
+    const j = await getJSON(`https://photon.komoot.io/reverse?lat=${lat}&lon=${lng}&lang=${S.lang === 'en' ? 'en' : 'fr'}`);
+    const pr = j.features?.[0]?.properties; if (!pr) return;
+    const street = [pr.housenumber, pr.street].filter(Boolean).join(' ');
+    if ($('card').style.display !== 'none' && $('pinGo')) show(pr.name || street || pr.city || 'Point sur la carte');
+  } catch {}
 }
 function showCard(p) {
   const d = pos ? fmtD(dist(pos.latitude, pos.longitude, p.lat, p.lng)) : '';
@@ -1209,7 +1231,11 @@ function toggle3D() {
   set3D(rmap, is3D()); set3D(fmap, is3D()); radarCam();
   if (fmap) fmap.easeTo({ pitch: is3D() ? 50 : 0, duration: 600 });
 }
-$('r3d').onclick = toggle3D; $('f3d').onclick = toggle3D;
+$('r3d').onclick = e => { e.stopPropagation(); toggle3D(); }; $('f3d').onclick = toggle3D;
+$('radar').addEventListener('click', () => openFull());
+$('radar').style.cursor = 'pointer';
+$('nav').addEventListener('click', () => { if (!route) openFull(); });
+$('nav').style.cursor = 'pointer';
 for (const b of ['r3d', 'f3d']) $(b).textContent = is3D() ? '3D' : '2D';
 $('testVoice').onclick = () => {
   if (!('speechSynthesis' in window)) return toast("Ce navigateur ne gère pas la voix. Ouvre l'appli dans Safari.");
