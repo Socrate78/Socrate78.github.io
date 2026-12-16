@@ -18,6 +18,7 @@
       if (++fails >= 2) { try { client.end(true); } catch {} client = null; bi++; setTimeout(connect, 1500); }   // essaie l'autre serveur
     });
     client.on('message', (topic, msg) => {
+      if (!msg || !msg.length) { handlers.forEach(h => h(topic.slice(ROOT.length), { __deleted: 1 })); return; }   // message retenu effacé
       let data; try { data = JSON.parse(msg.toString()); } catch { return; }
       if (!data || typeof data !== 'object') return;
       handlers.forEach(h => h(topic.slice(ROOT.length), data));
@@ -29,7 +30,8 @@
     sub(t) { connect(); if (!subs.has(t)) { subs.add(t); if (client?.connected) client.subscribe(ROOT + t); } },
     unsub(t) { if (subs.delete(t) && client?.connected) client.unsubscribe(ROOT + t); },
     setSubs(list) { for (const t of [...subs]) if (!list.includes(t)) this.unsub(t); list.forEach(t => this.sub(t)); },
-    pub(t, obj) { connect(); if (client?.connected) client.publish(ROOT + t, JSON.stringify(obj)); },
+    pub(t, obj, retain = false) { connect(); if (client?.connected) client.publish(ROOT + t, JSON.stringify(obj), { retain, qos: retain ? 1 : 0 }); },
+    clear(t) { connect(); if (client?.connected) client.publish(ROOT + t, '', { retain: true, qos: 1 }); },
     on(h) { handlers.push(h); },
     onStatus(f) { statusFns.push(f); },
     get connected() { return !!client?.connected; },

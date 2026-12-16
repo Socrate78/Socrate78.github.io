@@ -597,7 +597,7 @@ function renderVoiceSeg() {
 const crew = new Map();
 let crewOn = false, crewTopic = '', crewLastPub = 0;
 const myName = () => (store.get('bq.author', '') || (() => { try { return JSON.parse(localStorage.getItem('bn.profile')).name; } catch { return ''; } })() || 'Joueur').slice(0, 16);
-const myCarInfo = () => { try { const p = JSON.parse(localStorage.getItem('bn.profile')) || {}; return [p.car || 'compact', p.color || 'coral']; } catch { return ['compact', 'coral']; } };
+const myCarInfo = () => { try { const p = JSON.parse(localStorage.getItem('bn.profile')) || {}, st = Voice.settings(), cr = (JSON.parse(localStorage.getItem('bn.crews')) || {})[st.activeCrew]; return [p.car || 'compact', cr?.color || p.color || 'coral']; } catch { return ['compact', 'coral']; } };
 function planKey(p) { let h = 0; for (const c of p.name + JSON.stringify(p.steps.map(s => [s.lat.toFixed(5), s.lng.toFixed(5)]))) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h.toString(36); }
 const crewHTML = d => `<div class="other">${Cars.carSVG(Live.clean(d.car, 10) || 'compact', Live.clean(d.col, 10) || 'coral', 30)}<span>${Live.clean(d.n, 16)} · étape ${Math.max(1, Math.min(99, (+d.i || 0) + 1))}</span></div>`;
 function setCrew(on) {

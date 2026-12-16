@@ -115,6 +115,16 @@ body.stream #streamExit{display:flex}
 .tile span{position:absolute;left:8px;bottom:8px;background:rgba(0,0,0,.65);padding:2px 8px;border-radius:99px;font-size:12px;font-weight:700;z-index:2}
 .dot{width:9px;height:9px;border-radius:50%;background:#666;flex:none}.dot.on{background:#3DDC84;box-shadow:0 0 6px #3DDC84}
 .sec{font:400 15px Bungee,system-ui;margin:6px 0 2px}
+.ev{width:30px;height:30px;border-radius:9px;transform:rotate(45deg);border:2.5px solid #fff;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.5);cursor:pointer}
+.ev svg{transform:rotate(-45deg)}
+.meet{display:flex;flex-direction:column;align-items:center;cursor:pointer}.meet b{width:34px;height:34px;border-radius:50% 50% 50% 4px;transform:rotate(-45deg);background:#B14BFF;border:2.5px solid #fff;display:flex;align-items:center;justify-content:center;box-shadow:0 0 12px #B14BFF}
+.meet b svg{transform:rotate(45deg)}.meet span{margin-top:3px;background:rgba(0,0,0,.75);color:#fff;font:700 10px Inter;padding:1px 6px;border-radius:99px;white-space:nowrap}
+.rep{display:flex;flex-direction:column;align-items:center;gap:8px;padding:14px 6px;border-radius:16px;border:0;background:var(--panel);color:#fff;font-weight:800;font-size:13px}
+.rep i{width:52px;height:52px;border-radius:14px;display:flex;align-items:center;justify-content:center}
+#evAlert{display:none;border-radius:16px;padding:11px 14px;color:#000;font-weight:800;align-items:center;gap:10px}
+#callMini{position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top) + 8px);z-index:970;display:none;align-items:center;gap:10px;padding:8px 10px;border-radius:16px;background:#1d7a46;color:#fff;font-weight:800;box-shadow:0 6px 20px rgba(0,0,0,.4)}
+#callMini button{border:0;border-radius:12px;min-height:40px;padding:0 12px;font-weight:800}
+body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -137,6 +147,7 @@ body.stream #streamExit{display:flex}
     </div>
     <div id="navEta" style="text-align:right"></div>
   </div>
+  <div id="evAlert"></div>
   <div id="zone" class="row"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" style="stroke:var(--ink)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg><div class="d" style="flex:1;font-size:15px">Zone de contrôle</div><div class="d" id="zoneD" style="font-size:15px"></div></div>
   <button class="pn row" id="mon" style="width:100%;text-align:left">
     <div id="monIco"></div>
@@ -163,6 +174,7 @@ body.stream #streamExit{display:flex}
     <button class="btn" id="openMap">CARTE</button>
     <button class="btn warm" id="openBook"><span id="pts">0</span>&nbsp;PTS</button>
     <button class="btn acc" id="stopRoute" style="display:none">STOP</button>
+    <button class="icon-btn" id="openReport" aria-label="Signaler un événement" style="background:var(--warm)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" style="stroke:var(--ink)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg></button>
     <button class="icon-btn" id="openChats" aria-label="Messages" style="position:relative"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg><span id="chatBadge"></span></button>
     <button class="icon-btn" id="openSet" aria-label="Réglages"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg></button>
   </div>
@@ -177,9 +189,10 @@ body.stream #streamExit{display:flex}
     </div>
     <div class="pn res" id="results" style="display:none"></div>
     <div class="favs" id="mapFavs"></div>
-    <div class="row" style="align-items:flex-start"><div class="chips" id="chips" style="flex:1;min-width:0"></div><button class="v3d" id="f3d" style="position:static;flex:none" aria-label="Basculer 3D ou 2D">3D</button></div>
+    <div class="row" style="align-items:flex-start"><button class="chip" id="openMeets" style="flex:none;border-color:#B14BFF"><span class="blip" style="width:22px;height:22px;background:#B14BFF"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M5 21V4h12l-2 4 2 4H5"/></svg></span>Rassemblements</button><div class="chips" id="chips" style="flex:1;min-width:0"></div><button class="v3d" id="f3d" style="position:static;flex:none" aria-label="Basculer 3D ou 2D">3D</button></div>
   </div>
   <div class="pn" id="zoomHint" style="display:none;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:600;text-align:center;font-weight:700">Zoome pour voir les lieux</div>
+  <button id="toRadar" aria-label="Revenir à la mini-carte ronde" style="position:absolute;right:14px;bottom:calc(env(safe-area-inset-bottom) + 92px);z-index:650;width:74px;height:74px;border-radius:50%;border:0;padding:5px;background:conic-gradient(var(--warm),var(--accent),var(--third),var(--route),var(--warm));box-shadow:0 6px 20px rgba(0,0,0,.45)"><span style="display:flex;width:100%;height:100%;border-radius:50%;background:#1b1535;align-items:center;justify-content:center;flex-direction:column;gap:2px;color:#fff;font:400 10px Bungee,system-ui" id="toRadarIn">RADAR</span></button>
   <div class="fbot">
     <div class="pn" id="card" style="display:none"></div>
     <div class="row" id="fbtns">
@@ -231,6 +244,7 @@ body.stream #streamExit{display:flex}
     <div class="muted">Pour une voix bien plus naturelle : Réglages de l'iPhone > Accessibilité > Contenu énoncé > Voix > Français, puis télécharge une voix « Premium » ou « Améliorée ». Elle apparaîtra ici en tête de liste (★★★).</div>
     <div class="muted">Pas de son ? Désactive le mode silencieux (bouton sur le côté de l'iPhone) et monte le volume.</div>
     <b>Alertes zones de contrôle</b><div class="seg" id="segZone"></div>
+    <b>Alertes des signalements</b><div class="seg" id="segEv"></div>
     <div class="muted">En France, seules des « zones de contrôle » approximatives sont annoncées. Coupe les alertes dans les pays où elles sont interdites.</div>
   </div>
   <div class="pn" style="display:flex;flex-direction:column;gap:10px">
@@ -280,7 +294,7 @@ body.stream #streamExit{display:flex}
 </div></div>
 <div class="overlay" id="ovPlayer"><div class="sheet pn" style="align-items:center;text-align:center">
   <div id="plCar"></div><div class="d" id="plName" style="font-size:24px"></div><div class="muted" id="plSub"></div>
-  <button class="btn" id="plChat" style="width:100%">DEMANDER À DISCUTER</button>
+  <div id="plActions" style="display:flex;flex-direction:column;gap:8px;width:100%"></div>
   <button class="btn ghost" id="plBlock" style="width:100%;color:#FF8A8A">BLOQUER</button>
   <button class="btn ghost" data-close="ovPlayer" style="width:100%">FERMER</button>
   <div class="muted">Ne partage jamais ton adresse ni d'infos perso avec un inconnu.</div>
@@ -316,10 +330,35 @@ body.stream #streamExit{display:flex}
 </div></div>
 <div class="overlay" id="ovCall" style="z-index:980"><div class="sheet" style="align-items:center;text-align:center">
   <div id="clCar"></div><div class="d" id="clName" style="font-size:26px"></div><div id="clState" style="font-weight:700"></div>
+  <button class="btn ghost" id="clMin" style="width:100%;color:#fff;min-height:44px">RÉDUIRE · VOIR LE RADAR</button>
   <div class="row" style="width:100%"><button class="btn" id="clAccept" style="background:#3DDC84">DÉCROCHER</button><button class="btn" id="clMute" style="display:none;background:var(--panel);color:#fff">MICRO</button><button class="btn" id="clHang" style="background:#FF3B30;color:#fff">RACCROCHER</button></div>
   <div class="muted">Appel chiffré, d'un téléphone à l'autre. Sur certains réseaux 4G/5G, la connexion peut échouer : essaie en Wi-Fi.</div>
 </div></div>
 <audio id="callAudio" autoplay playsinline></audio>
+<div id="callMini"><span id="cmTxt" style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></span><button id="cmOpen" style="background:#fff;color:#111">AGRANDIR</button><button id="cmHang" style="background:#FF3B30;color:#fff">RACCROCHER</button></div>
+<div class="overlay" id="ovReport"><div class="sheet">
+  <div class="d" style="font-size:24px;text-align:center">Signaler</div>
+  <div class="muted" style="text-align:center">Le signalement est placé là où tu es, et visible par les joueurs de la zone. Ne signale qu'à l'arrêt ou en tant que passager.</div>
+  <div id="repGrid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px"></div>
+  <button class="btn ghost" data-close="ovReport">ANNULER</button>
+</div></div>
+<div class="overlay" id="ovMeets" style="align-items:flex-start"><div class="sheet">
+  <div class="d" style="font-size:24px;text-align:center">Rassemblements</div>
+  <div class="pn" id="meetList"></div>
+  <button class="btn" id="newMeet" style="background:#B14BFF;color:#fff">+ ORGANISER UN RASSEMBLEMENT</button>
+  <div class="muted">Rassemblements publics, visibles dans un rayon d'environ 150 km. Lieux publics uniquement (parkings, aires), dans le respect du code de la route : pas de rodéo ni de course.</div>
+  <button class="btn ghost" data-close="ovMeets">FERMER</button>
+</div></div>
+<div class="overlay" id="ovNewMeet"><div class="sheet pn">
+  <div class="d" style="font-size:20px">Organiser un rassemblement</div>
+  <input id="mtTitle" maxlength="40" placeholder="Nom (ex. : Soirée JDM au parking du centre)" style="min-height:46px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);padding:10px 12px;font-size:16px;color:#fff">
+  <label style="font-weight:700;font-size:13px">Date et heure<input id="mtDate" type="datetime-local" style="width:100%;min-height:46px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);padding:10px 12px;font-size:16px;color:#fff;margin-top:6px"></label>
+  <textarea id="mtDesc" maxlength="200" rows="3" placeholder="Description (style de voitures, règles…)" style="border-radius:12px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);padding:10px 12px;font-size:16px;color:#fff"></textarea>
+  <b>Lieu</b><div class="seg" id="mtPlace"></div>
+  <div class="muted" id="mtPlaceInfo"></div>
+  <button class="btn" id="mtCreate" style="background:#B14BFF;color:#fff">PUBLIER</button>
+  <button class="btn ghost" data-close="ovNewMeet">ANNULER</button>
+</div></div>
 <div class="overlay" id="ovAsk" style="z-index:960"><div class="sheet pn" style="align-items:center;text-align:center">
   <div id="akCar"></div><div class="d" id="akTitle" style="font-size:20px"></div><div id="akTxt" style="font-weight:700"></div>
   <div class="row" style="width:100%" id="akBtns"></div>
@@ -338,6 +377,7 @@ body.stream #streamExit{display:flex}
     <button class="icon-btn" id="crAudio" aria-label="Appel de groupe audio" style="background:var(--route)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" style="stroke:var(--ink)" stroke-width="2.4" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg></button>
     <button class="icon-btn" id="crVideo" aria-label="Appel de groupe vidéo" style="background:var(--warm)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" style="stroke:var(--ink)" stroke-width="2.4" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/></svg></button>
     <button class="icon-btn" id="crLeave" aria-label="Quitter le crew"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FF8A8A" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></svg></button></div>
+  <div class="row" id="crColorRow" style="flex-wrap:wrap;gap:8px"></div>
   <div id="crMsgs" style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:6px 2px;min-height:200px"></div>
   <div class="row"><input id="crIn" maxlength="500" placeholder="Message au crew…" autocomplete="off" style="flex:1;min-width:0;min-height:48px;border-radius:24px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);padding:0 16px;font-size:16px;color:#fff">
     <button class="icon-btn" id="crSend" aria-label="Envoyer" style="border-radius:50%;background:var(--route)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" style="stroke:var(--ink)" stroke-width="2.6" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l16-8-6 16-2-6z"/></svg></button></div>
@@ -345,6 +385,7 @@ body.stream #streamExit{display:flex}
 <div class="overlay" id="ovGCall" style="z-index:985;align-items:flex-start"><div class="sheet" style="align-items:center;text-align:center">
   <div class="d" id="gcTitle" style="font-size:22px"></div><div class="muted" id="gcState"></div>
   <div id="gGrid"></div>
+  <button class="btn ghost" id="gcMin" style="width:100%;color:#fff;min-height:44px">RÉDUIRE · VOIR LE RADAR</button>
   <div class="row" style="width:100%"><button class="btn ghost" id="gcMic" style="color:#fff">MICRO</button><button class="btn ghost" id="gcCam" style="color:#fff">CAMÉRA</button><button class="btn" id="gcHang" style="background:#FF3B30;color:#fff">QUITTER</button></div>
   <div class="muted">Appel de groupe chiffré, jusqu'à 6 personnes. Sur certains réseaux 4G/5G, la connexion peut échouer : essaie en Wi-Fi.</div>
 </div></div>
@@ -926,7 +967,7 @@ function openFull() {
     let mvT = null; fmap.on('moveend', () => { clearTimeout(mvT); mvT = setTimeout(() => { drawPOIs(); loadView(false); }, 400); });
   }
   setTimeout(() => { fmap.resize(); if (pos) fmap.jumpTo({ center: [pos.longitude, pos.latitude] }); }, 30);
-  renderChips(); drawPOIs(); drawRoute(); drawMeFull(); drawCar(); drawCrates();
+  renderChips(); drawPOIs(); drawRoute(); drawMeFull(); drawCar(); drawCrates(); drawEventsFull(); drawMeetsFull();
   for (const [oid, o] of others) if (!o.mf && o.d) { o.mf = htmlMarker(otherHTML(o.d, fmap.getBearing()), [+o.d.lng, +o.d.lat]).addTo(fmap); o.mf.getElement().addEventListener('click', e => { e.stopPropagation(); openPlayer(oid); }); }
 }
 function drawMeFull() {
@@ -937,6 +978,7 @@ function drawMeFull() {
 }
 $('openMap').onclick = () => openFull();
 $('closeMap').onclick = () => $('full').classList.remove('on');
+$('toRadar').onclick = () => $('full').classList.remove('on');
 $('goBtn').onclick = () => $('full').classList.remove('on');
 $('meBtn').onclick = () => pos && fmap.easeTo({ center: [pos.longitude, pos.latitude], zoom: 16 });
 $('here').onclick = () => loadView(true);
@@ -1136,11 +1178,13 @@ function drawCar() {
 // ================= Garage, voitures et pass de saison =================
 PRO.car = PRO.car || 'compact'; PRO.color = PRO.color || 'coral'; PRO.loot = PRO.loot || [];
 const myLvl = () => lvlOf(xp());
-const myCar = (h = 40, rot = 0) => Cars.carSVG(PRO.car, PRO.color, h, rot, css('accent'));
-function drawMe() { $('me').innerHTML = myCar(42); }
+const activeCrew = () => S.activeCrew && typeof crews !== 'undefined' && crews[S.activeCrew] ? crews[S.activeCrew] : null;
+const myColor = () => activeCrew()?.color || PRO.color;
+const myCar = (h = 40, rot = 0) => Cars.carSVG(PRO.car, myColor(), h, rot, css('accent'));
+function drawMe() { $('me').innerHTML = myCar(42); if ($('toRadarIn')) $('toRadarIn').innerHTML = Cars.carSVG(PRO.car, myColor(), 30) + 'RADAR'; }
 function renderGarage() {
   const L = myLvl();
-  $('garPreview').innerHTML = Cars.carSVG(PRO.car, PRO.color, 120);
+  $('garPreview').innerHTML = Cars.carSVG(PRO.car, PRO.color, 120) + (activeCrew() ? `<div class="muted" style="margin-left:12px;align-self:center">Sur la carte, tu roules aux couleurs du crew « ${esc(activeCrew().name)} ». Change ça dans le crew.</div>` : '');
   $('garCars').innerHTML = Cars.CARS.map(c => { const ok = Cars.unlockedCar(c.id, L);
     return `<button class="gcar${PRO.car === c.id ? ' sel' : ''}${ok ? '' : ' lock'}" data-car="${c.id}">${Cars.carSVG(c.id, PRO.color, 54)}${c.name}<span class="muted">${ok ? '' : 'Niveau ' + c.lvl}</span></button>`; }).join('');
   $('garColors').innerHTML = Cars.COLORS.map(c => { const ok = Cars.unlockedColor(c.id, L, PRO.loot);
@@ -1187,7 +1231,7 @@ function checkCrates() {
 
 // ================= Joueurs en direct =================
 const others = new Map();   // id -> { d, mr, mf }
-const otherHTML = (d, bearing) => `<div class="other">${Cars.carSVG(Live.clean(d.car, 10) || 'compact', Live.clean(d.col, 10) || 'coral', 34, (+d.h || 0) - bearing)}<span>${Live.clean(d.n, 16)} · ${Math.max(1, Math.min(99, +d.lvl || 1))}</span></div>`;
+const otherHTML = (d, bearing) => `<div class="other">${Cars.carSVG(Live.clean(d.car, 10) || 'compact', Live.clean(d.col, 10) || 'coral', 34, (+d.h || 0) - bearing)}<span>${Live.clean(d.n, 16)} · ${Math.max(1, Math.min(99, +d.lvl || 1))}${d.cn ? ' · ' + Live.clean(d.cn, 16) : ''}</span></div>`;
 const wcell = (la, lo) => Math.floor(la * 10) + '_' + Math.floor(lo * 10);
 let lastPub = 0, lastPubLL = null, liveCells = '';
 // ---- Zones privées : invisible chez soi / au taf / dans ses zones ----
@@ -1219,17 +1263,18 @@ function liveTick() {
   const ci = Math.floor(pos.latitude * 10), cj = Math.floor(pos.longitude * 10), cells = [];
   if (vis) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) cells.push('w/' + (ci + a) + '_' + (cj + b));
   if (typeof chatTopics === 'function') cells.push(...chatTopics());
+  if (typeof roadTopics === 'function') cells.push(...roadTopics());
   const key = cells.join(',');
   if (key !== liveCells) { liveCells = key; Live.setSubs(cells); if (!vis) clearOthers(); }
   const now = Date.now(), moved = !lastPubLL || dist(lastPubLL[0], lastPubLL[1], pos.latitude, pos.longitude) > 8;
   if (vis && Live.connected && (now - lastPub > (moved ? 2500 : 8000))) {
     lastPub = now; lastPubLL = [pos.latitude, pos.longitude];
-    Live.pub('w/' + wcell(pos.latitude, pos.longitude), { id: Live.id, k: CK.pub || undefined, c: S.chatOff ? 0 : 1, n: PRO.name, car: PRO.car, col: PRO.color, lvl: myLvl(), lat: +pos.latitude.toFixed(4), lng: +pos.longitude.toFixed(4), h: Math.round(heading), t: now });
+    Live.pub('w/' + wcell(pos.latitude, pos.longitude), { id: Live.id, k: CK.pub || undefined, c: S.chatOff ? 0 : 1, n: PRO.name, car: PRO.car, col: myColor(), cn: activeCrew()?.name || undefined, lvl: myLvl(), lat: +pos.latitude.toFixed(4), lng: +pos.longitude.toFixed(4), h: Math.round(heading), t: now });
   }
   if (S.overlay && now - (liveTick.o || 0) > 1000) {
     liveTick.o = now;
     if (hidden) Live.pub('o/' + Live.id, { hidden: 1, n: PRO.name, lvl: myLvl(), car: PRO.car, col: PRO.color, th: shownTheme });
-    else Live.pub('o/' + Live.id, { lat: pos.latitude, lng: pos.longitude, h: Math.round(heading), kmh: Math.round(Math.max(0, (pos.speed || 0) * 3.6)), lim: limit, st: $('street').textContent, n: PRO.name, lvl: myLvl(), xp: xp(), car: PRO.car, col: PRO.color, th: shownTheme, nav: route ? $('navTxt').textContent : '', d: route ? $('navDist').textContent : '' });
+    else Live.pub('o/' + Live.id, { lat: pos.latitude, lng: pos.longitude, h: Math.round(heading), kmh: Math.round(Math.max(0, (pos.speed || 0) * 3.6)), lim: limit, st: $('street').textContent, n: PRO.name, lvl: myLvl(), xp: xp(), car: PRO.car, col: myColor(), th: shownTheme, nav: route ? $('navTxt').textContent : '', d: route ? $('navDist').textContent : '' });
   }
 }
 function clearOthers() { for (const o of others.values()) { o.mr?.remove(); o.mf?.remove(); } others.clear(); updatePlayersChip(); }
@@ -1248,7 +1293,7 @@ Live.on((topic, d) => {
   if (fmap) { if (!o.mf) { o.mf = htmlMarker(otherHTML(d, fmap.getBearing()), ll).addTo(fmap); o.mf.getElement().addEventListener('click', e => { e.stopPropagation(); openPlayer(id); }); } else { o.mf.setLngLat(ll); o.mf.getElement().innerHTML = otherHTML(d, fmap.getBearing()); } }
   updatePlayersChip();
 });
-setInterval(liveTick, 2500);
+setInterval(() => { liveTick(); checkEvents(); }, 2500);
 setInterval(() => { const now = Date.now(); for (const [id, o] of others) if (now - o.seen > 30000) { o.mr?.remove(); o.mf?.remove(); others.delete(id); } updatePlayersChip(); }, 5000);
 $('copyOverlay').onclick = async () => { const url = location.origin + location.pathname.replace(/index\.html$/, '') + 'overlay.html#' + Live.id; try { await navigator.clipboard.writeText(url); toast('Lien overlay copié !'); } catch { prompt('Ton lien overlay :', url); } };
 
@@ -1300,20 +1345,11 @@ function playerBits(d) { return { n: Live.clean(d.n, 16), car: Live.clean(d.car,
 
 // Toucher un joueur sur la carte
 function openPlayer(id) {
-  const o = others.get(id); if (!o) return; const b = playerBits(o.d), c = convs.get(id);
+  const o = others.get(id), f = friends[id]; if (!o && !f) return;
+  const b = o ? playerBits(o.d) : { n: f.n, car: f.car, col: f.col, lvl: 1 };
   $('plCar').innerHTML = Cars.carSVG(b.car || 'compact', b.col || 'coral', 90);
-  $('plName').textContent = b.n; $('plSub').textContent = `Niveau ${b.lvl}`;
-  const canChat = !!o.d.k && o.d.c !== 0;
-  $('plChat').textContent = c?.st === 'open' ? 'OUVRIR LE CHAT' : c?.st === 'out' ? 'DEMANDE ENVOYÉE' : canChat ? 'DEMANDER À DISCUTER' : 'CHAT DÉSACTIVÉ';
-  $('plChat').disabled = !canChat && c?.st !== 'open';
-  $('plChat').onclick = async () => {
-    if (c?.st === 'open') { $('ovPlayer').classList.remove('on'); return openChat(id); }
-    if (Date.now() - (lastReq[id] || 0) < 60000) return toast('Demande déjà envoyée, patiente un peu.');
-    if (!PRO.name) return toast("Choisis d'abord un pseudo dans l'écran PTS.");
-    convs.set(id, { ...b, k: o.d.k, st: 'out', msgs: c?.msgs || [], unread: 0 }); saveConvs(); liveTick();
-    if (await send(id, { t: 'req', n: PRO.name, car: PRO.car, col: PRO.color, lvl: myLvl() })) { lastReq[id] = Date.now(); toast(`Demande envoyée à ${b.n}.`); }
-    $('ovPlayer').classList.remove('on');
-  };
+  $('plName').textContent = b.n; $('plSub').textContent = (f ? 'Ton ami · ' : '') + `Niveau ${b.lvl}`;
+  playerActions(id, b, o?.d);
   $('plBlock').onclick = () => { block(id); $('ovPlayer').classList.remove('on'); };
   $('ovPlayer').classList.add('on');
 }
@@ -1477,7 +1513,7 @@ function endCall(notify) {
   if (!call) return; const c = call; call = null; clearTimeout(c.timer);
   if (notify) send(c.id, { t: 'call-end' });
   try { c.pc?.close(); } catch {} c.stream?.getTracks().forEach(t => t.stop());
-  $('callAudio').srcObject = null; callUI('ended');
+  $('callAudio').srcObject = null; callUI('ended'); miniUpdate();
 }
 
 // ================= Amis, crews, appels de groupe =================
@@ -1518,7 +1554,7 @@ async function onSocial(id, fk, d) {
     case 'crew-inv': {
       if (!friends[id] || friends[id].k !== fk || !d.crew?.id) return;
       const cr = sanitizeCrew(d.crew); if (!cr) return;
-      return ask(bits, `Crew « ${cr.name} »`, `${friends[id].n} t'invite dans son crew`, [['REJOINDRE', async () => { cr.members[Live.id] = { ...me(), st: 'in' }; crews[cr.id] = { ...cr, msgs: [] }; saveCrews(); await send(id, { t: 'crew-acc', cid: cr.id, ...me() }); toast(`Tu as rejoint « ${cr.name} ».`); }], ['REFUSER', () => {}, 'ghost']]);
+      return ask(bits, `Crew « ${cr.name} »`, `${friends[id].n} t'invite dans son crew`, [['REJOINDRE', async () => { cr.members[Live.id] = { ...me(), st: 'in' }; crews[cr.id] = { ...cr, msgs: [] }; saveCrews(); S.activeCrew = cr.id; saveS(); drawMe(); lastPub = 0; await send(id, { t: 'crew-acc', cid: cr.id, ...me() }); toast(`Tu as rejoint « ${cr.name} ».`); }], ['REFUSER', () => {}, 'ghost']]);
     }
     case 'crew-acc': {
       const cr = crews[d.cid]; if (!cr || cr.owner !== Live.id || !cr.members[id] || cr.members[id].k !== fk) return;
@@ -1527,7 +1563,7 @@ async function onSocial(id, fk, d) {
     }
     case 'crew-upd': {
       const cr = crews[d.crew?.id]; if (!cr || cr.owner !== id || cr.members[id]?.k !== fk) return;
-      const nc = sanitizeCrew(d.crew); if (!nc) return; crews[cr.id] = { ...nc, msgs: cr.msgs }; saveCrews(); if (crewOpen === cr.id) renderCrew(); return;
+      const nc = sanitizeCrew(d.crew); if (!nc) return; crews[cr.id] = { ...nc, msgs: cr.msgs }; saveCrews(); if (crewOpen === cr.id) renderCrew(); drawMe(); lastPub = 0; return;
     }
     case 'crew-left': {
       if (!memberOf(d.cid)) return; delete crews[d.cid].members[id]; saveCrews(); if (crewOpen === d.cid) renderCrew(); if (gcall?.cid === d.cid) dropPeer(id); return;
@@ -1560,9 +1596,10 @@ function sanitizeCrew(c) {
   if (!c || typeof c.id !== 'string' || !c.members) return null;
   const members = {};
   for (const [mid, m] of Object.entries(c.members).slice(0, 7)) if (m && typeof m.k === 'string') members[Live.clean(mid, 16)] = { n: Live.clean(m.n, 16), k: m.k, car: Live.clean(m.car, 10), col: Live.clean(m.col, 10), st: m.st === 'in' ? 'in' : 'inv' };
-  return { id: Live.clean(c.id, 24), name: Live.clean(c.name, 24) || 'Crew', owner: Live.clean(c.owner, 16), members };
+  const color = Cars.COLORS.some(x => x.id === c.color && !x.loot) ? c.color : 'coral';
+  return { id: Live.clean(c.id, 24), name: Live.clean(c.name, 24) || 'Crew', owner: Live.clean(c.owner, 16), color, members };
 }
-const crewPublic = cr => ({ id: cr.id, name: cr.name, owner: cr.owner, members: cr.members });
+const crewPublic = cr => ({ id: cr.id, name: cr.name, owner: cr.owner, color: cr.color, members: cr.members });
 function broadcastCrew(cr) { for (const [mid, m] of Object.entries(cr.members)) if (mid !== Live.id && m.st === 'in') send(mid, { t: 'crew-upd', crew: crewPublic(cr) }); }
 const crewOthers = cr => Object.entries(cr.members).filter(([mid, m]) => mid !== Live.id && m.st === 'in');
 
@@ -1591,7 +1628,8 @@ $('ncCreate').onclick = async () => {
   const ids = [...$('ncFriends').querySelectorAll('input:checked')].map(i => i.value).slice(0, 6);
   if (!ids.length) return toast('Choisis au moins un ami.');
   await CK.ready;
-  const cr = { id: Live.id + '-' + Date.now().toString(36), name: ($('ncName').value.trim() || 'Mon crew').slice(0, 24), owner: Live.id, members: { [Live.id]: { ...me(), st: 'in' } }, msgs: [] };
+  const cr = { id: Live.id + '-' + Date.now().toString(36), name: ($('ncName').value.trim() || 'Mon crew').slice(0, 24), owner: Live.id, color: ['coral', 'lagoon', 'mango', 'violet', 'lime', 'white', 'black'][Math.floor(Math.random() * 7)], members: { [Live.id]: { ...me(), st: 'in' } }, msgs: [] };
+  S.activeCrew = cr.id; saveS();
   ids.forEach(id => cr.members[id] = { n: friends[id].n, k: friends[id].k, car: friends[id].car, col: friends[id].col, st: 'inv' });
   crews[cr.id] = cr; saveCrews();
   for (const id of ids) await send(id, { t: 'crew-inv', crew: crewPublic(cr), ...me() });
@@ -1602,6 +1640,11 @@ function renderCrew() {
   const cr = crews[crewOpen]; if (!cr) { $('ovCrew').classList.remove('on'); return; }
   $('crName').textContent = cr.name;
   $('crMembers').textContent = Object.entries(cr.members).map(([id, m]) => m.n + (m.st === 'inv' ? ' (invité)' : '')).join(', ');
+  const wearing = S.activeCrew === cr.id, owner = cr.owner === Live.id;
+  $('crColorRow').innerHTML = `${Cars.carSVG(PRO.car, cr.color || 'coral', 34)}<button class="btn ${wearing ? '' : 'ghost'}" id="crWear" style="flex:1;min-height:40px;${wearing ? '' : 'color:#fff'}">${wearing ? 'AUX COULEURS DU CREW ✓' : 'ROULER AUX COULEURS DU CREW'}</button>`
+    + (owner ? `<div style="display:flex;gap:6px;width:100%">${['coral', 'lagoon', 'mango', 'violet', 'lime', 'white', 'black'].map(c => `<button class="swc${cr.color === c ? ' sel' : ''}" style="width:30px;height:30px;background:${Cars.COLORS.find(x => x.id === c).hex}" data-cc="${c}" aria-label="Couleur du crew"></button>`).join('')}</div>` : '');
+  $('crWear').onclick = () => { S.activeCrew = wearing ? null : cr.id; saveS(); drawMe(); lastPub = 0; liveTick(); renderCrew(); };
+  $('crColorRow').querySelectorAll('[data-cc]').forEach(b => b.onclick = () => { cr.color = b.dataset.cc; saveCrews(); broadcastCrew(cr); drawMe(); lastPub = 0; renderCrew(); });
   $('crMsgs').innerHTML = cr.msgs.map(m => `<div class="bub ${m.from === Live.id ? 'me' : 'them'}">${m.from === Live.id ? '' : `<b style="font-size:12px;color:var(--warm)">${esc(m.n)}</b><br>`}${esc(m.text)}<small>${new Date(m.ts).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</small></div>`).join('') || `<div class="muted" style="text-align:center">Dis bonjour à ton crew !</div>`;
   $('crMsgs').scrollTop = 1e9;
 }
@@ -1616,7 +1659,7 @@ $('crIn').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventD
 $('crLeave').onclick = () => {
   const cr = crews[crewOpen]; if (!cr || !confirm(`Quitter « ${cr.name} » ?`)) return;
   for (const [mid] of crewOthers(cr)) send(mid, { t: 'crew-left', cid: cr.id });
-  if (gcall?.cid === cr.id) leaveGroup(); delete crews[cr.id]; saveCrews(); crewOpen = null; $('ovCrew').classList.remove('on');
+  if (gcall?.cid === cr.id) leaveGroup(); if (S.activeCrew === cr.id) { S.activeCrew = null; saveS(); } delete crews[cr.id]; saveCrews(); drawMe(); lastPub = 0; crewOpen = null; $('ovCrew').classList.remove('on');
 };
 
 // Appels de groupe (maillés : chacun est relié à chacun, 6 personnes max)
@@ -1674,11 +1717,211 @@ function leaveGroup() {
   if (!gcall) return; const g = gcall;
   for (const id of g.peers.keys()) send(id, { t: 'gleave', cid: g.cid });
   for (const p of g.peers.values()) try { p.pc.close(); } catch {}
-  g.stream.getTracks().forEach(t => t.stop()); gcall = null; $('gGrid').innerHTML = ''; $('ovGCall').classList.remove('on');
+  g.stream.getTracks().forEach(t => t.stop()); gcall = null; $('gGrid').innerHTML = ''; $('ovGCall').classList.remove('on'); miniUpdate();
 }
 $('gcHang').onclick = leaveGroup;
 $('gcMic').onclick = () => { const t = gcall?.stream.getAudioTracks()[0]; if (!t) return; t.enabled = !t.enabled; $('gcMic').textContent = t.enabled ? 'MICRO' : 'MICRO COUPÉ'; };
 $('gcCam').onclick = () => { const t = gcall?.stream.getVideoTracks()[0]; if (!t) return toast('Appel rejoint en audio : relance en vidéo pour activer la caméra.'); t.enabled = !t.enabled; $('gcCam').textContent = t.enabled ? 'CAMÉRA' : 'CAMÉRA COUPÉE'; addTile(Live.id, PRO.name + ' (toi)', gcall.stream, true); };
+
+// ================= Signalements routiers =================
+const EVT = {
+  traffic: { n: 'Bouchon', c: '#FF8A00', min: 30, say: ['Attention, bouchon devant.', 'Heads up, traffic jam ahead.'], p: '<path d="M5 17h14v-5l-2-5H7l-2 5zM7 17v2M17 17v2"/>' },
+  accident: { n: 'Accident', c: '#FF3B30', min: 60, say: ['Accident signalé devant, prudence.', 'Accident reported ahead, careful.'], p: '<path d="M12 3l2 5 5-2-2 5 4 3-5 1 1 5-5-3-5 3 1-5-5-1 4-3-2-5 5 2z"/>' },
+  works: { n: 'Travaux', c: '#FFB000', min: 360, say: ['Travaux signalés devant.', 'Roadworks ahead.'], p: '<path d="M4 20h16M7 20l4-12h2l4 12M9 14h6"/>' },
+  danger: { n: 'Danger', c: '#FF4FD8', min: 45, say: ['Danger signalé sur la route.', 'Hazard reported on the road.'], p: '<path d="M12 4v10M12 18v.5"/>' },
+  weather: { n: 'Météo', c: '#40C4FF', min: 120, say: ['Mauvaise météo signalée, roule doucement.', 'Bad weather reported, drive carefully.'], p: '<path d="M7 15a4 4 0 1 1 1-7.9A5 5 0 0 1 18 9a3 3 0 0 1 0 6zM9 18l-1 2M13 18l-1 2M17 18l-1 2"/>' },
+  police: { n: 'Contrôle', c: '#2F7BFF', min: 45, approx: true, say: ['Zone de contrôle signalée.', 'Speed check zone reported.'], p: '<path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z"/>' }
+};
+const evIco = (t, sz = 16) => `<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${EVT[t].p}</svg>`;
+const events = new Map();   // id -> { d, topic, mr, mf, down: Set }
+const ecell = (la, lo) => Math.floor(la * 10) + '_' + Math.floor(lo * 10);
+const mcell = (la, lo) => Math.floor(la) + '_' + Math.floor(lo);
+let myReports = store.get('bn.reports', []), evAlerted = new Set();
+$('repGrid').innerHTML = Object.entries(EVT).map(([k, v]) => `<button class="rep" data-rep="${k}"><i style="background:${v.c}">${evIco(k, 26)}</i>${v.approx ? 'Zone de contrôle' : v.n}</button>`).join('');
+$('openReport').onclick = () => { if (!pos) return toast('Position introuvable pour le moment.'); if (!PRO.name) return toast("Choisis d'abord un pseudo dans l'écran PTS."); $('ovReport').classList.add('on'); };
+$('repGrid').querySelectorAll('[data-rep]').forEach(b => b.onclick = () => {
+  const type = b.dataset.rep, v = EVT[type], now = Date.now();
+  myReports = myReports.filter(t => now - t < 3600000);
+  if (myReports.length >= 6) return toast("Tu as déjà fait beaucoup de signalements, patiente un peu.");
+  if (inPrivate()) return toast('Tu es dans une zone privée : signalement impossible ici.');
+  let lat = pos.latitude, lng = pos.longitude;
+  if (v.approx) { lat = Math.round(lat / .004) * .004; lng = Math.round(lng / .006) * .006; }   // zone approximative (~500 m)
+  const id = Live.id.slice(0, 6) + now.toString(36), d = { id, type, lat: +lat.toFixed(5), lng: +lng.toFixed(5), t: now, exp: now + v.min * 60000, by: PRO.name, h: Math.round(heading) };
+  Live.pub(`ev/${ecell(lat, lng)}/${id}`, d, true); myReports.push(now); store.set('bn.reports', myReports);
+  PRO.bonus = (PRO.bonus || 0) + 10; savePro(); refreshLevel();
+  $('ovReport').classList.remove('on'); toast(`${v.approx ? 'Zone de contrôle' : v.n} signalé. Merci ! +10 XP`);
+});
+const evHTML = (d) => EVT[d.type].approx
+  ? `<div style="width:40px;height:40px;border-radius:50%;background:rgba(47,123,255,.25);border:2px dashed #2F7BFF;display:flex;align-items:center;justify-content:center;cursor:pointer">${evIco('police', 16).replace('#fff', '#9EC3FF')}</div>`
+  : `<div class="ev" style="background:${EVT[d.type].c}">${evIco(d.type)}</div>`;
+function onEvent(topic, d) {
+  const id = topic.split('/')[2];
+  if (d.__deleted || !EVT[d.type] || !isFinite(+d.lat) || +d.exp < Date.now()) { const e = events.get(id); if (e) { e.mr?.remove(); e.mf?.remove(); events.delete(id); } if (!d.__deleted && +d.exp < Date.now()) Live.clear(topic); return; }
+  d = { id, type: d.type, lat: +d.lat, lng: +d.lng, t: +d.t || Date.now(), exp: Math.min(+d.exp, Date.now() + 86400000), by: Live.clean(d.by, 16), h: +d.h || 0 };
+  let e = events.get(id); if (!e) { e = { down: new Set() }; events.set(id, e); }
+  e.d = d; e.topic = topic;
+  const ll = [d.lng, d.lat];
+  if (!e.mr) e.mr = htmlMarker(evHTML(d), ll).addTo(rmap); else e.mr.setLngLat(ll);
+  if (fmap && !e.mf) { e.mf = htmlMarker(evHTML(d), ll).addTo(fmap); e.mf.getElement().addEventListener('click', ev => { ev.stopPropagation(); showEvent(id); }); }
+}
+function drawEventsFull() { for (const [id, e] of events) if (!e.mf) { e.mf = htmlMarker(evHTML(e.d), [e.d.lng, e.d.lat]).addTo(fmap); e.mf.getElement().addEventListener('click', ev => { ev.stopPropagation(); showEvent(id); }); } }
+function ago(t) { const m = Math.max(1, Math.round((Date.now() - t) / 60000)); return m < 60 ? `il y a ${m} min` : `il y a ${Math.round(m / 60)} h`; }
+function showEvent(id) {
+  const e = events.get(id); if (!e) return; const v = EVT[e.d.type];
+  $('card').innerHTML = `<div class="row"><div class="ev" style="background:${v.c};flex:none">${evIco(e.d.type)}</div><div style="flex:1;min-width:0;margin-left:6px"><div style="font-weight:800;font-size:16px">${v.approx ? 'Zone de contrôle (approximative)' : v.n}</div><div class="muted">Signalé ${ago(e.d.t)} par ${esc(e.d.by || 'un joueur')}</div></div></div>
+    <div class="row" style="margin-top:10px"><button class="btn" id="evYes">TOUJOURS LÀ</button><button class="btn ghost" id="evNo" style="color:#fff">PLUS LÀ</button></div>`;
+  $('card').style.display = 'block';
+  $('evYes').onclick = () => { const d = { ...e.d, exp: Math.max(e.d.exp, Date.now() + EVT[e.d.type].min * 30000) }; Live.pub(e.topic, d, true); toast('Merci, signalement confirmé.'); $('card').style.display = 'none'; };
+  $('evNo').onclick = () => { Live.pub('evv/' + ecell(e.d.lat, e.d.lng), { id, by: Live.id, v: -1 }); e.down.add(Live.id); if (e.d.by === PRO.name || e.down.size >= 2) Live.clear(e.topic); toast('Merci, pris en compte.'); $('card').style.display = 'none'; };
+}
+function onVote(d) { const e = events.get(Live.clean(d.id, 30)); if (!e || d.v !== -1) return; e.down.add(Live.clean(d.by, 16)); if (e.down.size >= 2) Live.clear(e.topic); }
+function checkEvents() {
+  if (!pos || S.evAlerts === false) { $('evAlert').style.display = 'none'; return; }
+  let best = null;
+  for (const e of events.values()) {
+    if (e.d.exp < Date.now()) { e.mr?.remove(); e.mf?.remove(); events.delete(e.d.id); continue; }
+    if (e.d.type === 'police' && !S.zones) continue;
+    const dd = dist(pos.latitude, pos.longitude, e.d.lat, e.d.lng), lim = EVT[e.d.type].approx ? 900 : 700;
+    if (dd < lim && (dd < 80 || Math.abs(adiff(bearing(pos.latitude, pos.longitude, e.d.lat, e.d.lng), heading)) < 50) && (!best || dd < best.dd)) best = { e, dd };
+  }
+  if (!best) { $('evAlert').style.display = 'none'; return; }
+  const v = EVT[best.e.d.type];
+  $('evAlert').style.display = 'flex'; $('evAlert').style.background = v.c;
+  $('evAlert').innerHTML = `<span style="display:flex">${evIco(best.e.d.type, 22)}</span><div class="d" style="flex:1;font-size:15px;color:#fff">${v.approx ? 'ZONE DE CONTRÔLE' : v.n.toUpperCase()}</div><div class="d" style="font-size:15px;color:#fff">~${fmtD(Math.max(50, Math.ceil(best.dd / 50) * 50))}</div>`;
+  if (!evAlerted.has(best.e.d.id)) { evAlerted.add(best.e.d.id); navigator.vibrate?.(250); say(v.say[S.lang === 'en' ? 1 : 0]); }
+}
+
+// ================= Rassemblements =================
+const meets = new Map();   // id -> { d, topic, mr, mf }
+let hiddenMeets = store.get('bn.hiddenMeets', []);
+const MEETI = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" aria-hidden="true"><path d="M5 21V4h12l-2 4 2 4H5"/></svg>';
+const fmtWhen = t => new Date(t).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const meetHTML = d => `<div class="meet"><b>${MEETI}</b><span>${esc(d.title.slice(0, 18))} · ${new Date(d.at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}</span></div>`;
+function onMeet(topic, d) {
+  const id = topic.split('/')[2];
+  const drop = () => { const m = meets.get(id); if (m) { m.mr?.remove(); m.mf?.remove(); meets.delete(id); } };
+  if (d.__deleted) return drop();
+  if (!isFinite(+d.lat) || !isFinite(+d.at) || +d.at + 6 * 3600000 < Date.now()) { drop(); if (!d.__deleted && +d.at + 6 * 3600000 < Date.now()) Live.clear(topic); return; }
+  if (hiddenMeets.includes(id) || isBlocked(Live.clean(d.hostId, 16))) return drop();
+  d = { id, title: Live.clean(d.title, 40) || 'Rassemblement', desc: Live.clean(d.desc, 200), at: +d.at, lat: +d.lat, lng: +d.lng, host: Live.clean(d.host, 16), hostId: Live.clean(d.hostId, 16), going: (Array.isArray(d.going) ? d.going : []).slice(0, 99).map(x => Live.clean(x, 16)) };
+  let m = meets.get(id); if (!m) { m = {}; meets.set(id, m); }
+  m.d = d; m.topic = topic;
+  if (!m.mr) m.mr = htmlMarker(meetHTML(d), [d.lng, d.lat]).addTo(rmap);
+  if (fmap) { if (!m.mf) { m.mf = htmlMarker(meetHTML(d), [d.lng, d.lat]).addTo(fmap); m.mf.getElement().addEventListener('click', e => { e.stopPropagation(); showMeet(id); }); } }
+  if ($('ovMeets').classList.contains('on')) renderMeets();
+}
+function drawMeetsFull() { for (const [id, m] of meets) if (!m.mf) { m.mf = htmlMarker(meetHTML(m.d), [m.d.lng, m.d.lat]).addTo(fmap); m.mf.getElement().addEventListener('click', e => { e.stopPropagation(); showMeet(id); }); } }
+function showMeet(id) {
+  const m = meets.get(id); if (!m) return; const d = m.d, going = d.going.includes(PRO.name), mine = d.hostId === Live.id;
+  $('ovMeets').classList.remove('on');
+  $('card').innerHTML = `<div style="font-weight:800;font-size:17px">${esc(d.title)}</div><div class="muted">${fmtWhen(d.at)} · organisé par ${esc(d.host)}${pos ? ' · ' + fmtD(dist(pos.latitude, pos.longitude, d.lat, d.lng)) : ''}</div>
+    ${d.desc ? `<div style="margin-top:6px;font-size:14px">${esc(d.desc)}</div>` : ''}<div class="muted" style="margin-top:6px">${d.going.length} participant${d.going.length > 1 ? 's' : ''}${d.going.length ? ' : ' + d.going.slice(0, 6).map(esc).join(', ') + (d.going.length > 6 ? '…' : '') : ''}</div>
+    <div class="row" style="margin-top:10px"><button class="btn" id="mtGo" style="background:#B14BFF;color:#fff">${going ? 'JE N\'Y VAIS PLUS' : 'J\'Y VAIS'}</button><button class="btn" id="mtRoute">ITINÉRAIRE</button></div>
+    <div class="row" style="margin-top:8px"><button class="btn ghost" id="mtHide" style="color:#fff;min-height:40px">${mine ? 'SUPPRIMER' : 'MASQUER'}</button></div>`;
+  $('card').style.display = 'block'; if (fmap) fmap.easeTo({ center: [d.lng, d.lat] });
+  $('mtGo').onclick = () => { if (!PRO.name) return toast("Choisis d'abord un pseudo dans l'écran PTS."); const g = going ? d.going.filter(x => x !== PRO.name) : [...d.going, PRO.name]; Live.pub(m.topic, { ...d, going: g.slice(0, 99) }, true); toast(going ? 'Participation retirée.' : 'Noté ! Rendez-vous là-bas.'); $('card').style.display = 'none'; };
+  $('mtRoute').onclick = () => setDest({ name: d.title, lat: d.lat, lng: d.lng });
+  $('mtHide').onclick = () => { if (mine) Live.clear(m.topic); else { hiddenMeets.push(id); store.set('bn.hiddenMeets', hiddenMeets); onMeet(m.topic, { __deleted: 1 }); } $('card').style.display = 'none'; };
+}
+function renderMeets() {
+  const list = [...meets.values()].map(m => m.d).sort((a, b) => a.at - b.at);
+  $('meetList').innerHTML = list.length ? list.map(d => `<button data-mt="${esc(d.id)}" class="row" style="width:100%;background:none;border:0;border-bottom:1px solid rgba(255,255,255,.1);padding:10px 0;text-align:left"><span class="blip" style="width:34px;height:34px;background:#B14BFF;flex:none">${MEETI}</span><div style="flex:1;min-width:0"><div style="font-weight:800">${esc(d.title)}</div><div class="muted">${fmtWhen(d.at)} · ${d.going.length} participant${d.going.length > 1 ? 's' : ''}${pos ? ' · ' + fmtD(dist(pos.latitude, pos.longitude, d.lat, d.lng)) : ''}</div></div></button>`).join('')
+    : `<div class="muted">Aucun rassemblement prévu autour de toi pour l'instant. Organise le premier !</div>`;
+  $('meetList').querySelectorAll('[data-mt]').forEach(b => b.onclick = () => showMeet(b.dataset.mt));
+}
+$('openMeets').onclick = () => { renderMeets(); $('ovMeets').classList.add('on'); };
+let mtPlace = 'here';
+$('newMeet').onclick = () => {
+  if (!PRO.name) return toast("Choisis d'abord un pseudo dans l'écran PTS.");
+  const d = new Date(Date.now() + 864e5); d.setHours(20, 0, 0, 0);
+  $('mtDate').value = new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  $('mtTitle').value = ''; $('mtDesc').value = ''; mtPlace = marks.pin ? 'pin' : dest ? 'dest' : 'here'; renderMtPlace();
+  $('ovMeets').classList.remove('on'); $('ovNewMeet').classList.add('on');
+};
+function mtLoc() {
+  if (mtPlace === 'pin' && marks.pin) { const ll = marks.pin.getLngLat(); return { lat: ll.lat, lng: ll.lng, n: 'le point placé sur la carte' }; }
+  if (mtPlace === 'dest' && dest) return { lat: dest.lat, lng: dest.lng, n: dest.name };
+  return pos ? { lat: pos.latitude, lng: pos.longitude, n: 'ta position actuelle' } : null;
+}
+function renderMtPlace() {
+  const opts = [['here', 'Ma position']]; if (marks.pin) opts.push(['pin', 'Point placé']); if (dest) opts.push(['dest', 'Destination']);
+  $('mtPlace').innerHTML = opts.map(([v, l]) => `<button class="${mtPlace === v ? 'sel' : ''}" data-v="${v}">${l}</button>`).join('');
+  $('mtPlace').querySelectorAll('[data-v]').forEach(b => b.onclick = () => { mtPlace = b.dataset.v; renderMtPlace(); });
+  const l = mtLoc(); $('mtPlaceInfo').textContent = l ? `Lieu : ${l.n}. Astuce : touche la carte pour placer un point avant de créer.` : 'Position introuvable.';
+}
+$('mtCreate').onclick = () => {
+  const l = mtLoc(), at = new Date($('mtDate').value).getTime(), title = $('mtTitle').value.trim();
+  if (!l) return toast('Lieu introuvable.'); if (!title) return toast('Donne un nom au rassemblement.');
+  if (!isFinite(at) || at < Date.now() - 3600000 || at > Date.now() + 60 * 864e5) return toast('Choisis une date dans les 60 prochains jours.');
+  const id = Live.id.slice(0, 6) + Date.now().toString(36), d = { id, title: title.slice(0, 40), desc: $('mtDesc').value.trim().slice(0, 200), at, lat: +l.lat.toFixed(5), lng: +l.lng.toFixed(5), host: PRO.name, hostId: Live.id, going: [PRO.name] };
+  Live.pub(`mt/${mcell(l.lat, l.lng)}/${id}`, d, true);
+  $('ovNewMeet').classList.remove('on'); toast('Rassemblement publié !');
+};
+
+// Abonnements : signalements (cases de ~10 km) et rassemblements (cases de ~100 km), toujours actifs
+function roadTopics() {
+  if (!pos) return [];
+  const t = [], ci = Math.floor(pos.latitude * 10), cj = Math.floor(pos.longitude * 10), mi = Math.floor(pos.latitude), mj = Math.floor(pos.longitude);
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { t.push(`ev/${ci + a}_${cj + b}/+`, `evv/${ci + a}_${cj + b}`); t.push(`mt/${mi + a}_${mj + b}/+`); }
+  return t;
+}
+Live.on((topic, d) => {
+  if (topic.startsWith('ev/')) onEvent(topic, d);
+  else if (topic.startsWith('evv/')) onVote(d);
+  else if (topic.startsWith('mt/')) onMeet(topic, d);
+});
+
+// ================= Appels réductibles =================
+function miniUpdate() {
+  const g = gcall, c = call && call.state !== 'ringing' ? call : null;
+  const minimized = (g && !$('ovGCall').classList.contains('on')) || (c && !$('ovCall').classList.contains('on'));
+  $('callMini').style.display = minimized ? 'flex' : 'none'; document.body.classList.toggle('inCall', !!minimized);
+  if (g) $('cmTxt').textContent = `${crews[g.cid]?.name || 'Crew'} · ${[...g.peers.values()].filter(p => p.pc.connectionState === 'connected').length + 1} en ligne`;
+  else if (c) $('cmTxt').textContent = `Appel avec ${convs.get(c.id)?.n || ''}`;
+}
+$('gcMin').onclick = () => { $('ovGCall').classList.remove('on'); $('ovCrew').classList.remove('on'); miniUpdate(); };
+$('clMin').onclick = () => { $('ovCall').classList.remove('on'); $('ovChat').classList.remove('on'); miniUpdate(); };
+$('cmOpen').onclick = () => { if (gcall) $('ovGCall').classList.add('on'); else if (call) $('ovCall').classList.add('on'); miniUpdate(); };
+$('cmHang').onclick = () => { if (gcall) leaveGroup(); else if (call) endCall(true); miniUpdate(); };
+setInterval(miniUpdate, 2000);
+
+// ================= Menu d'un joueur (carte) =================
+function inviteToCrew(cid, id) {
+  const cr = crews[cid], f = friends[id]; if (!cr || !f || cr.owner !== Live.id) return;
+  if (Object.keys(cr.members).length >= 7) return toast('Crew complet (6 personnes max).');
+  cr.members[id] = { n: f.n, k: f.k, car: f.car, col: f.col, st: 'inv' }; saveCrews();
+  send(id, { t: 'crew-inv', crew: crewPublic(cr), ...me() }); toast(`Invitation envoyée à ${f.n}.`);
+}
+async function newCrewWith(id) {
+  await CK.ready; const f = friends[id]; if (!f) return;
+  S.activeCrew = null;
+  const cr = { id: Live.id + '-' + Date.now().toString(36), name: `${PRO.name} & ${f.n}`.slice(0, 24), owner: Live.id, color: ['coral', 'lagoon', 'mango', 'violet', 'lime', 'white', 'black'][Math.floor(Math.random() * 7)], members: { [Live.id]: { ...me(), st: 'in' }, [id]: { n: f.n, k: f.k, car: f.car, col: f.col, st: 'inv' } }, msgs: [] };
+  crews[cr.id] = cr; S.activeCrew = cr.id; saveS(); saveCrews(); drawMe(); await send(id, { t: 'crew-inv', crew: crewPublic(cr), ...me() });
+  toast(`Crew créé, invitation envoyée à ${f.n}.`); openCrew(cr.id);
+}
+function playerActions(id, b, d) {
+  const c = convs.get(id), fr = friends[id], A = [];
+  const close = () => $('ovPlayer').classList.remove('on');
+  if (fr || c?.st === 'open') A.push(['ÉCRIRE', '', () => { if (!convs.has(id)) { convs.set(id, { ...b, k: fr.k, st: 'open', msgs: [], unread: 0 }); saveConvs(); } close(); openChat(id); }]);
+  if (fr || c?.st === 'open') A.push(['APPELER', '', () => { if (!convs.has(id)) { convs.set(id, { ...b, k: fr.k, st: 'open', msgs: [], unread: 0 }); saveConvs(); } close(); openChat(id); $('chCall').click(); }]);
+  if (fr) {
+    for (const cr of Object.values(crews)) if (cr.owner === Live.id && !cr.members[id]) A.push([`INVITER DANS « ${cr.name} »`, 'warm', () => { inviteToCrew(cr.id, id); close(); }]);
+    A.push(['NOUVEAU CREW AVEC LUI', 'warm', () => { close(); newCrewWith(id); }]);
+  } else if (c?.st === 'open') A.push(['AJOUTER EN AMI', 'warm', async () => { if (await send(id, { t: 'fr-req', ...me() })) { pendingFriend[id] = true; toast(`Demande d'ami envoyée à ${b.n}.`); } close(); }]);
+  else {
+    const canChat = !!d?.k && d.c !== 0;
+    A.push([c?.st === 'out' ? 'DEMANDE ENVOYÉE' : canChat ? 'DEMANDER À DISCUTER' : 'CHAT DÉSACTIVÉ', '', async () => {
+      if (!canChat || c?.st === 'out') return;
+      if (Date.now() - (lastReq[id] || 0) < 60000) return toast('Demande déjà envoyée, patiente un peu.');
+      if (!PRO.name) return toast("Choisis d'abord un pseudo dans l'écran PTS.");
+      convs.set(id, { ...b, k: d.k, st: 'out', msgs: c?.msgs || [], unread: 0 }); saveConvs(); liveTick();
+      if (await send(id, { t: 'req', n: PRO.name, car: PRO.car, col: PRO.color, lvl: myLvl() })) { lastReq[id] = Date.now(); toast(`Demande envoyée à ${b.n}.`); }
+      close();
+    }, !canChat || c?.st === 'out']);
+  }
+  $('plActions').innerHTML = A.map((a, i) => `<button class="btn ${a[1]}" data-pa="${i}" ${a[3] ? 'disabled' : ''}>${esc(a[0])}</button>`).join('');
+  $('plActions').querySelectorAll('[data-pa]').forEach(btn => btn.onclick = A[+btn.dataset.pa][2]);
+}
 
 // ================= Image du trajet à partager =================
 $('shareTrip').onclick = async () => {
@@ -1752,6 +1995,7 @@ function renderSet() {
   seg('segLang', [['fr', 'Français'], ['en', 'English'], ['off', 'Muet']], S.lang, v => { S.lang = v; updateNav(); });
   seg('segGuide', [['maya', 'Maya'], ['kenzo', 'Kenzo']], S.guide, v => { S.guide = v; say(line('hello')); });
   seg('segZone', [['on', 'Activées'], ['off', 'Coupées']], S.zones ? 'on' : 'off', v => { S.zones = v === 'on'; });
+  seg('segEv', [['on', 'Activées'], ['off', 'Coupées']], S.evAlerts === false ? 'off' : 'on', v => { S.evAlerts = v === 'on'; checkEvents(); });
   seg('segAuto', [['on', 'Activé'], ['off', 'Coupé']], S.autoNight ? 'on' : 'off', v => { S.autoNight = v === 'on'; paintTheme(); });
   seg('segStream', [['off', 'Coupé'], ['theme', 'Thème'], ['green', 'Fond vert']], S.stream || 'off', v => { S.stream = v === 'off' ? false : v; applyStream(); if (S.stream) $('ovSet').classList.remove('on'); });
   seg('segVisible', [['off', 'Non'], ['on', 'Oui']], S.visible ? 'on' : 'off', v => { if (v === 'on' && !PRO.name) { toast("Choisis d'abord un pseudo dans l'écran PTS."); return; } S.visible = v === 'on'; liveTick(); });
@@ -1817,7 +2061,7 @@ function onPos(p) {
   if (near) { $('zoneD').textContent = '~' + fmtD(Math.max(100, Math.ceil(near.d / 100) * 100)); if (!alerted.has(near.id)) { alerted.add(near.id); say(line('zone')); navigator.vibrate?.(300); } }
   // itinéraire
   if (route) { if (offRoute() && Date.now() - lastRoute > 8000) calcRoute(); else if (Date.now() - lastRoute > 60000) calcRoute(); }
-  updateNav(); checkMonument(); drawMeFull(); trackMove(); checkDaily(); checkCrates(); liveTick();
+  updateNav(); checkMonument(); drawMeFull(); trackMove(); checkDaily(); checkCrates(); liveTick(); checkEvents();
   if (!drawCrates.done) { drawCrates.done = true; drawCrates(); }
 }
 let lastKmh = 0;
