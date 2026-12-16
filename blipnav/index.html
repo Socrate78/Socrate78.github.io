@@ -231,7 +231,7 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
     </div>
     <div class="pn res" id="results" style="display:none"></div>
     <div class="favs" id="mapFavs"></div>
-    <div class="row" style="align-items:flex-start"><button class="chip" id="openMeets" style="flex:none;border-color:#B14BFF"><span class="blip" style="width:22px;height:22px;background:#B14BFF"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M5 21V4h12l-2 4 2 4H5"/></svg></span>Rassemblements</button><div class="chips" id="chips" style="flex:1;min-width:0"></div><button class="chip" id="openCams" style="flex:none;border-color:#2F7BFF">📹 Webcams</button><button class="v3d" id="f3d" style="position:static;flex:none" aria-label="Basculer 3D ou 2D">3D</button></div>
+    <div class="row" style="align-items:flex-start"><button class="chip" id="openMeets" style="flex:none;border-color:#B14BFF"><span class="blip" style="width:22px;height:22px;background:#B14BFF"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M5 21V4h12l-2 4 2 4H5"/></svg></span>Rassemblements</button><div class="chips" id="chips" style="flex:1;min-width:0"></div><button class="chip" id="openCams" style="flex:none;border-color:#2F7BFF">📹 Webcams</button><button class="chip" id="tglTraffic" style="flex:none;border-color:#FF5F6D">🚦 Trafic</button><button class="v3d" id="f3d" style="position:static;flex:none" aria-label="Basculer 3D ou 2D">3D</button></div>
   </div>
   <div class="pn" id="zoomHint" style="display:none;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:600;text-align:center;font-weight:700">Zoome pour voir les lieux</div>
   <button id="toRadar" aria-label="Revenir à la mini-carte ronde" style="position:absolute;right:14px;bottom:calc(env(safe-area-inset-bottom) + 92px);z-index:650;width:74px;height:74px;border-radius:50%;border:0;padding:5px;background:conic-gradient(var(--warm),var(--accent),var(--third),var(--route),var(--warm));box-shadow:0 6px 20px rgba(0,0,0,.45)"><span style="display:flex;width:100%;height:100%;border-radius:50%;background:#1b1535;align-items:center;justify-content:center;flex-direction:column;gap:2px;color:#fff;font:400 10px Bungee,system-ui" id="toRadarIn">RADAR</span></button>
@@ -319,6 +319,11 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
     <b>Mode copilote</b>
     <button class="btn ghost" id="openCopilot" style="color:#fff;min-height:44px">INVITER UN COPILOTE (QR CODE)</button>
     <div class="muted">Ton passager scanne le code : depuis son téléphone, il choisit la destination et fait les signalements pour toi.</div>
+    <b>Services en direct (clés gratuites)</b>
+    <div class="muted">Trafic en temps réel : crée une clé gratuite sur developer.tomtom.com. Webcams du monde dans l'appli : crée une clé gratuite sur api.windy.com/keys (type « Webcams API »). Colle-les ici : elles restent sur ton téléphone.</div>
+    <input id="kTomtom" placeholder="Clé TomTom (trafic)" autocomplete="off" autocapitalize="off" style="min-height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;padding:0 12px;font-size:16px">
+    <input id="kWindy" placeholder="Clé Windy (webcams)" autocomplete="off" autocapitalize="off" style="min-height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;padding:0 12px;font-size:16px">
+    <button class="btn ghost" id="kSave" style="min-height:40px;color:#fff">ENREGISTRER LES CLÉS</button>
     <b>Mode stream</b><div class="seg" id="segStream"></div>
     <div class="muted">Juste le radar, la vitesse et les alertes, pour ton live. Fond vert = incrustation facile dans OBS.</div>
   </div>
@@ -423,6 +428,13 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
   <div id="wcList" style="display:flex;flex-direction:column;gap:8px"></div>
   <div class="muted">Webcams publiques, installées pour être regardées par tous (offices de tourisme, plages, monuments…). BlipNav n'affiche jamais de caméras privées.</div>
   <button class="btn ghost" data-close="ovCams" style="color:#fff">FERMER</button>
+</div></div>
+<div class="overlay" id="ovCam1"><div class="sheet pn">
+  <div class="d" id="w1Title" style="font-size:18px;text-align:center"></div>
+  <div class="muted" id="w1Where" style="text-align:center"></div>
+  <div style="position:relative;width:100%;aspect-ratio:16/10;border-radius:16px;overflow:hidden;background:#000"><iframe id="w1Frame" title="Webcam" allow="autoplay; fullscreen" style="position:absolute;inset:0;width:100%;height:100%;border:0"></iframe></div>
+  <a id="w1Link" target="_blank" rel="noopener" class="muted" style="text-align:center;color:#fff">Webcams fournies par Windy.com · voir en grand ›</a>
+  <button class="btn ghost" id="w1Close" style="color:#fff">FERMER</button>
 </div></div>
 <div class="overlay" id="ovClip"><div class="sheet" style="align-items:center;text-align:center">
   <div class="d" style="font-size:22px">Ton clip</div>
@@ -806,7 +818,7 @@ function newMap(el, opts = {}) {
     attributionControl: opts.attribution === false ? false : { compact: true, customAttribution: '© OpenStreetMap · OpenFreeMap' },
     interactive: opts.interactive !== false, dragRotate: false, pitchWithRotate: false, maxPitch: 70 });
   m.touchZoomRotate?.disableRotation?.();
-  m.once('style.load', () => { m._ready = true; set3D(m, is3D()); themeMap(m); (m._onReady || []).forEach(f => f()); });
+  m.once('style.load', () => { m._ready = true; set3D(m, is3D()); themeMap(m); setTraffic(m); (m._onReady || []).forEach(f => f()); });
   return m;
 }
 const whenReady = (m, f) => m._ready ? f() : (m._onReady = [...(m._onReady || []), f]);
@@ -1104,7 +1116,7 @@ function openFull() {
       dropPin(e.lngLat.lat, e.lngLat.lng);
     });
     fmap.on('idle', () => harvest(fmap));
-    let mvT = null; fmap.on('moveend', () => { clearTimeout(mvT); mvT = setTimeout(() => { drawPOIs(); loadView(false); }, 400); });
+    let mvT = null; fmap.on('moveend', () => { clearTimeout(mvT); mvT = setTimeout(() => { drawPOIs(); loadView(false); loadWebcams(); }, 400); });
   }
   setTimeout(() => { fmap.resize(); if (pos) fmap.jumpTo({ center: [pos.longitude, pos.latitude] }); }, 30);
   renderChips(); drawPOIs(); drawRoute(); drawMeFull(); drawCar(); drawCrates(); drawEventsFull(); drawMeetsFull();
@@ -2321,12 +2333,68 @@ const FX = (() => {
   };
 })();
 
+// ================= Trafic en temps réel (TomTom) =================
+function setTraffic(m) {
+  if (!m?._ready) return; const on = S.traffic && S.tomtomKey;
+  if (m.getLayer('traffic')) m.removeLayer('traffic'); if (m.getSource('traffic')) m.removeSource('traffic');
+  if (!on) return;
+  m.addSource('traffic', { type: 'raster', tileSize: 256, attribution: 'Trafic © TomTom', tiles: [`https://api.tomtom.com/traffic/map/4/tile/flow/relative0/{z}/{x}/{y}.png?key=${encodeURIComponent(S.tomtomKey)}&tileSize=256&thickness=8`] });
+  const before = m.getLayer('road-names') ? 'road-names' : undefined;
+  m.addLayer({ id: 'traffic', type: 'raster', source: 'traffic', paint: { 'raster-opacity': .9 } }, before);
+}
+function trafficUI() { $('tglTraffic').style.background = S.traffic && S.tomtomKey ? '#FF5F6D' : ''; }
+$('tglTraffic').onclick = () => {
+  if (!S.tomtomKey) { toast('Ajoute ta clé TomTom gratuite dans Réglages > Services en direct.'); return; }
+  S.traffic = !S.traffic; saveS(); setTraffic(fmap); setTraffic(rmap); trafficUI();
+  notif('🚦', S.traffic ? 'Trafic affiché' : 'Trafic masqué', S.traffic ? 'Vert fluide · orange ralenti · rouge bouché' : '', '#FF5F6D', false);
+};
+$('kSave').onclick = () => {
+  S.tomtomKey = $('kTomtom').value.trim() || null; S.windyKey = $('kWindy').value.trim() || null;
+  if (S.tomtomKey && S.traffic == null) S.traffic = true;
+  saveS(); setTraffic(fmap); setTraffic(rmap); trafficUI(); toast('Clés enregistrées sur ce téléphone.');
+};
+
+// ================= Webcams du monde dans l'appli (Windy Webcams API) =================
+const wcams = new Map(); let wcOn = false, wcT = null;
+async function loadWebcams() {
+  if (!wcOn || !fmap || !S.windyKey) return;
+  const c = fmap.getCenter(), b = fmap.getBounds(), r = Math.min(250, Math.max(5, Math.round(dist(c.lat, c.lng, b.getNorth(), b.getEast()) / 1000)));
+  let j; try {
+    const res = await fetch(`https://api.windy.com/webcams/api/v3/webcams?nearby=${c.lat.toFixed(4)},${c.lng.toFixed(4)},${r}&limit=50&include=images,location,player,urls&lang=fr`, { headers: { 'x-windy-api-key': S.windyKey } });
+    if (res.status === 401 || res.status === 403) { toast('Clé Windy refusée : vérifie-la dans les Réglages.'); return; }
+    j = await res.json();
+  } catch { return toast('Webcams indisponibles pour le moment.'); }
+  const seen = new Set();
+  for (const w of j.webcams || []) {
+    const id = String(w.webcamId || w.id); seen.add(id); if (wcams.has(id) || !w.location) continue;
+    const mk = htmlMarker(`<div style="width:34px;height:34px;border-radius:50%;background:#2F7BFF;border:3px solid #fff;display:flex;align-items:center;justify-content:center;font-size:16px;box-shadow:0 3px 10px rgba(0,0,0,.5)">📹</div>`, [w.location.longitude, w.location.latitude]).addTo(fmap);
+    mk.getElement().onclick = e => { e.stopPropagation(); openWebcam(w); };
+    wcams.set(id, mk);
+  }
+  for (const [id, mk] of wcams) if (!seen.has(id) && wcams.size > 120) { mk.remove(); wcams.delete(id); }
+  if (!(j.webcams || []).length) toast('Aucune webcam publique ici : dézoome ou déplace la carte.');
+}
+const wpick = x => typeof x === 'string' ? x : (x && (x.embed || x.link)) || null;
+function openWebcam(w) {
+  const pl = w.player || {}, src = wpick(pl.live) || wpick(pl.day) || wpick(pl.month) || wpick(pl.lifetime) || `https://webcams.windy.com/webcams/public/embed/player/${w.webcamId}/day`;
+  $('w1Title').textContent = w.title || 'Webcam'; $('w1Where').textContent = [w.location?.city, w.location?.country].filter(Boolean).join(', ');
+  $('w1Frame').src = src; $('w1Link').href = w.urls?.detail || `https://www.windy.com/webcams/${w.webcamId}`;
+  $('ovCam1').classList.add('on');
+}
+$('w1Close').onclick = () => { $('w1Frame').src = 'about:blank'; $('ovCam1').classList.remove('on'); };
+function webcamsToggle() {
+  wcOn = !wcOn; $('openCams').style.background = wcOn ? '#2F7BFF' : '';
+  if (!wcOn) { for (const mk of wcams.values()) mk.remove(); wcams.clear(); return; }
+  notif('📹', 'Webcams du monde', 'Touche une caméra bleue pour la regarder', '#2F7BFF', false); loadWebcams();
+}
+
 // ================= Webcams publiques autour du point regardé =================
 $('openCams').onclick = async () => {
+  if (S.windyKey) return webcamsToggle();
   const c = fmap ? fmap.getCenter() : { lat: pos?.latitude || 48.85, lng: pos?.longitude || 2.35 }, z = Math.round(fmap?.getZoom() || 11);
   let city = '';
   try { const j = await getJSON(`https://photon.komoot.io/reverse?lat=${c.lat}&lon=${c.lng}&lang=fr`); const p = j.features?.[0]?.properties || {}; city = p.city || p.town || p.village || p.county || p.state || ''; } catch {}
-  $('wcWhere').textContent = city ? `Autour de ${city}` : 'Autour du centre de la carte';
+  $('wcWhere').textContent = (city ? `Autour de ${city}` : 'Autour du centre de la carte') + ' · Pour voir les webcams directement sur la carte, ajoute ta clé Windy gratuite dans Réglages.';
   const q = encodeURIComponent((city || '') + ' live cam');
   const L = [
     ['🌍', 'Carte des webcams (Windy)', 'Toutes les webcams autour de ce point, sur une carte', `https://www.windy.com/-Webcams/webcams?${c.lat.toFixed(3)},${c.lng.toFixed(3)},${Math.max(8, Math.min(13, z))}`],
@@ -2768,6 +2836,7 @@ function renderSet() {
     $('vReset').onclick = () => { if (S.vp) delete S.vp[g]; saveS(); renderSet(); say(line('hello')); }; }
   seg('segZone', [['on', 'Activées'], ['off', 'Coupées']], S.zones ? 'on' : 'off', v => { S.zones = v === 'on'; });
   seg('segEv', [['on', 'Activées'], ['off', 'Coupées']], S.evAlerts === false ? 'off' : 'on', v => { S.evAlerts = v === 'on'; checkEvents(); });
+  $('kTomtom').value = S.tomtomKey || ''; $('kWindy').value = S.windyKey || '';
   seg('segSound', [['on', 'Activés'], ['off', 'Coupés']], S.sound === false ? 'off' : 'on', v => { S.sound = v === 'on'; if (S.sound) FX.msg(); });
   seg('segVibe', [['on', 'Activées'], ['off', 'Coupées']], S.vibe === false ? 'off' : 'on', v => { S.vibe = v === 'on'; if (S.vibe) FX.buzz([150, 80, 150]); });
   $('testFx').onclick = () => { FX.zone(); setTimeout(() => say(line('zone')), 650); };
@@ -2893,7 +2962,7 @@ $('go').onclick = async () => {
   bar.addEventListener('pointerup', () => drag = null); bar.addEventListener('pointercancel', () => drag = null);
 })();
 window.__t = c => eval(c);   // aide aux tests
-parseCopilotHash(); renderChatBadge(); applyTheme(S.theme); $('pts').textContent = points(); updateNav(); renderFavs(); refreshLevel(); importFriend(); applyStream(); drawMe();
+parseCopilotHash(); trafficUI(); renderChatBadge(); applyTheme(S.theme); $('pts').textContent = points(); updateNav(); renderFavs(); refreshLevel(); importFriend(); applyStream(); drawMe();
 setInterval(() => { if (effTheme() !== shownTheme) paintTheme(); }, 60000);
 }
 </script>
