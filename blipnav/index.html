@@ -1345,8 +1345,9 @@ function updatePlayersChip() {
   const n = others.size; $('playersChip').style.display = n ? 'flex' : 'none';
   $('playersChip').innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#3DDC84" stroke-width="2.6" aria-hidden="true"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 19c1-4 11-4 12 0M14 18c1-3 6-3 7 0"/></svg>${n} joueur${n > 1 ? 's' : ''}`;
 }
-Live.on((topic, d) => {
-  if (!topic.startsWith('w/') || !S.visible || d.id === Live.id || isBlocked(Live.clean(d.id, 16))) return;
+Live.on((topic, d) => { if (topic.startsWith('w/')) showOther(d); });
+function showOther(d) {
+  if (!S.visible || d.id === Live.id || isBlocked(Live.clean(d.id, 16))) return;
   if (!isFinite(+d.lat) || !isFinite(+d.lng) || Date.now() - (+d.t || 0) > 60000) return;
   const id = Live.clean(d.id, 16); let o = others.get(id);
   if (!o) { o = {}; others.set(id, o); }
@@ -1355,7 +1356,13 @@ Live.on((topic, d) => {
   if (!o.mr) { o.mr = htmlMarker(otherHTML(d, rmap.getBearing()), ll).addTo(rmap); o.mr.getElement().addEventListener('click', e => { e.stopPropagation(); openPlayer(id); }); } else { o.mr.setLngLat(ll); o.mr.getElement().innerHTML = otherHTML(d, rmap.getBearing()); }
   if (fmap) { if (!o.mf) { o.mf = htmlMarker(otherHTML(d, fmap.getBearing()), ll).addTo(fmap); o.mf.getElement().addEventListener('click', e => { e.stopPropagation(); openPlayer(id); }); } else { o.mf.setLngLat(ll); o.mf.getElement().innerHTML = otherHTML(d, fmap.getBearing()); } }
   updatePlayersChip();
-});
+}
+// Amis : visibles partout (même à 500 km), position envoyée chiffrée à eux seuls
+setInterval(() => {
+  const ids = Object.keys(friends); if (!ids.length || !pos || !S.visible || !PRO.name || !Live.connected || inPrivate()) return;
+  const d = { t: 'fr-pos', lat: +pos.latitude.toFixed(4), lng: +pos.longitude.toFixed(4), h: Math.round(heading), car: PRO.car, col: myColor(), n: PRO.name, lvl: myLvl(), cn: activeCrew()?.name || undefined };
+  for (const id of ids) if (!others.has(id) || others.get(id).viaFriend) send(id, d);
+}, 5000);
 setInterval(() => { liveTick(); checkEvents(); }, 2500);
 setInterval(() => { const now = Date.now(); for (const [id, o] of others) if (now - o.seen > 30000) { o.mr?.remove(); o.mf?.remove(); others.delete(id); } updatePlayersChip(); }, 5000);
 $('copyOverlay').onclick = async () => { const url = location.origin + location.pathname.replace(/index\.html$/, '') + 'overlay.html#' + Live.id; try { await navigator.clipboard.writeText(url); toast('Lien overlay copié !'); } catch { prompt('Ton lien overlay :', url); } };
@@ -1481,7 +1488,7 @@ Live.on(async (topic, m) => {
     $('ovReq').classList.add('on'); navigator.vibrate?.(200);
     return;
   }
-  if (/^(gconvoy|gpos|gwhere|grdv|fr-honk|cp-)/.test(d.t)) return onExtra(id, m.fk, d);
+  if (/^(fr-pos|gconvoy|gpos|gwhere|grdv|fr-honk|cp-)/.test(d.t)) return onExtra(id, m.fk, d);
   if (/^(fr-|crew-|g)/.test(d.t)) return onSocial(id, m.fk, d);
   if (!c) return;
   if (d.t === 'acc') { if (c.st !== 'out') return; Object.assign(c, playerBits(d), { st: 'open' }); saveConvs(); if (c.viaCode && d.fr) { friends[id] = { ...playerBits(d), k: m.fk }; saveFriends(); liveTick(); toast(`${c.n} est maintenant ton ami !`); } else toast(`${c.n} a accepté de discuter !`); if (chatWith === id) renderChat(); renderChatBadge(); return; }
@@ -2288,6 +2295,10 @@ $('cpReport').onclick = () => { if (!piloting?.ok) return; $('ovReport').classLi
 async function onExtra(id, fk, d) {
   const memberOf = cid => crews[cid]?.members[id] && crews[cid].members[id].k === fk;
   switch (d.t) {
+    case 'fr-pos':
+      if (friends[id]?.k !== fk || !isFinite(+d.lat)) return;
+      { const fresh = !others.has(id); showOther({ ...d, id, k: fk, c: 1, t: Date.now() }); const o = others.get(id); if (o && (fresh || o.viaFriend)) o.viaFriend = true; }
+      return;
     case 'gconvoy':
       if (!memberOf(d.cid) || !d.dest || !isFinite(+d.dest.lat)) return;
       return ask(crews[d.cid].members[id], `Convoi · ${crews[d.cid].name}`, `${crews[d.cid].members[id].n} part vers « ${Live.clean(d.dest.name, 40)} ». Tu suis ?`, [['JE SUIS', () => { convoy = { cid: d.cid, lead: id, dest: d.dest }; setDest({ name: Live.clean(d.dest.name, 40), lat: +d.dest.lat, lng: +d.dest.lng }); toast('Tu suis le convoi.'); }], ['NON', () => {}, 'ghost']]);
