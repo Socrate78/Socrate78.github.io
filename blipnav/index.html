@@ -2459,6 +2459,7 @@ function setTraffic(m) {
   m.addSource('traffic', { type: 'raster', tileSize: 256, attribution: 'Trafic © TomTom', tiles: [`https://api.tomtom.com/traffic/map/4/tile/flow/relative0/{z}/{x}/{y}.png?key=${encodeURIComponent(KEY.tomtom())}&tileSize=256&thickness=8`] });
   const before = m.getLayer('road-names') ? 'road-names' : undefined;
   m.addLayer({ id: 'traffic', type: 'raster', source: 'traffic', paint: { 'raster-opacity': .9 } }, before);
+  if (!m._tfErr) { m._tfErr = true; m.on('error', e => { if (e.sourceId === 'traffic' && !window._tfWarned) { window._tfWarned = true; const st = e.error?.status; notif('🚦', 'Trafic TomTom indisponible', st === 403 || st === 401 ? 'Clé refusée par TomTom (code ' + st + ')' : st === 429 ? 'Quota gratuit du jour atteint' : 'Erreur ' + (st || 'réseau'), '#FF5F6D', false); } }); }
 }
 function trafficUI() { $('tglTraffic').style.background = S.traffic !== false ? '#FF5F6D' : ''; }
 $('tglTraffic').onclick = () => {
