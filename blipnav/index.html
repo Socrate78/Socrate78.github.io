@@ -103,7 +103,7 @@ button,input{font:inherit;color:inherit}
   <div id="zone" class="row"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" style="stroke:var(--ink)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg><div class="d" style="flex:1;font-size:15px">Zone de contrôle</div><div class="d" id="zoneD" style="font-size:15px"></div></div>
   <button class="pn row" id="mon" style="width:100%;text-align:left">
     <div id="monIco"></div>
-    <div style="flex:1;min-width:0"><div style="font-size:11px;font-weight:800;color:var(--warm)">MONUMENT À PROXIMITÉ</div><div id="monName" style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div></div>
+    <div style="flex:1;min-width:0"><div style="font-size:11px;font-weight:800;color:var(--warm)">MONUMENT À PROXIMITÉ</div><div id="monName" style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div><div id="monQuip" class="muted" style="font-style:italic;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div></div>
     <div class="d" style="padding:8px 12px;border-radius:99px;background:linear-gradient(90deg,var(--warm),var(--accent));color:var(--ink);font-size:14px">+100</div>
   </button>
   <div id="radarWrap"><div id="radar">
@@ -249,6 +249,64 @@ const CAT = Object.fromEntries(CATS.map(c => [c[0], { label: c[1], color: c[2] }
 const glyph = (k, s, col = '#fff') => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="${col}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[k]}</svg>`;
 const blipHTML = (k, size, done) => `<div class="blip${done ? ' done' : ''}" style="position:relative;width:${size}px;height:${size}px;background:${CAT[k].color}">${glyph(k, Math.round(size * .5))}</div>`;
 const isOn = k => S.filters[k] !== false;
+const SING = { monument: 'Monument', beach: 'Plage', gym: 'Salle de sport', clothes: 'Vêtements', barber: 'Coiffeur', food: 'Restaurant', cafe: 'Café', bar: 'Bar', market: 'Supermarché', fuel: 'Station-service', garage: 'Garage', wash: 'Lavage auto', bank: 'Banque', hotel: 'Hôtel', pharmacy: 'Pharmacie', hospital: 'Hôpital', police: 'Police' };
+const NONAME = { monument: 'Monument mystère', beach: 'Plage secrète', gym: 'Salle de sport sans nom', clothes: 'Boutique de fringues', barber: 'Barbier du coin', food: 'Resto du quartier', cafe: 'Petit café', bar: 'Bar du coin', market: 'Supérette', fuel: 'Station-service', garage: 'Garage', wash: 'Lavage auto', bank: 'Banque', hotel: 'Hôtel', pharmacy: 'Pharmacie', hospital: 'Hôpital', police: 'Commissariat' };
+
+// Descriptions drôles : plusieurs variantes par type de lieu, choisies selon le lieu (toujours la même pour un lieu donné)
+const QUIPS = {
+  monument: [["Ça tient debout depuis plus longtemps que tes résolutions de janvier.", "Standing longer than your New Year's resolutions."],
+    ["Quête annexe culturelle. Récompense : des points et un peu de culture G.", "Cultural side quest. Reward: points and some trivia."],
+    ["Les pigeons y ont un abonnement à vie.", "Pigeons hold a lifetime membership here."],
+    ["Sors le téléphone : même ta mère va liker.", "Take the pic. Even your mum will like it."]],
+  beach: [["Zone de respawn officielle des serviettes.", "Official towel respawn point."],
+    ["Sable gratuit, livré directement dans tes chaussures.", "Free sand, delivered straight into your shoes."],
+    ["Ici, le seul GPS utile, c'est celui qui retrouve ta serviette.", "The only GPS that matters here finds your towel."]],
+  gym: [["Ici, on soulève de la fonte et des selfies devant le miroir.", "Lifting iron and mirror selfies since forever."],
+    ["Les haltères ne vont pas se soulever toutes seules. Enfin, on croit.", "The dumbbells won't lift themselves. We think."],
+    ["Lieu sacré du « jour des jambes », que personne ne respecte.", "Sacred home of leg day. Nobody shows up."]],
+  clothes: [["Changement de skin disponible. Le portefeuille, lui, perd des PV.", "Skin change available. Your wallet loses HP."],
+    ["Entre pour un t-shirt, ressors avec trois sacs.", "Go in for one tee, leave with three bags."],
+    ["Ici, on achète l'outfit avant d'avoir l'occasion.", "Buy the outfit first, find the occasion later."]],
+  barber: [["Ton dégradé mérite mieux qu'un tuto YouTube.", "Your fade deserves better than a YouTube tutorial."],
+    ["Entre en mode PNJ, ressors en personnage principal.", "Walk in as an NPC, walk out as the main character."],
+    ["Les potins de quartier sont inclus dans le prix.", "Local gossip included in the price."]],
+  food: [["Point de ravitaillement : +100 PV, -20 € de crédits.", "Supply point: +100 HP, -20 € credits."],
+    ["La faim est un ennemi. Celui-ci se bat avec une fourchette.", "Hunger is a boss fight. Bring a fork."],
+    ["Le régime commence lundi. Pas aujourd'hui.", "The diet starts Monday. Not today."]],
+  cafe: [["Station de recharge pour humains.", "Charging station for humans."],
+    ["Ici, le Wi-Fi est presque aussi fort que l'espresso.", "Wi-Fi almost as strong as the espresso."],
+    ["Bonus d'énergie +50, effet secondaire : parler trop vite.", "Energy +50. Side effect: talking too fast."]],
+  bar: [["QG des stratèges du dimanche et des refaiseurs de monde.", "HQ for armchair strategists and world-fixers."],
+    ["Ici, tout le monde chante juste après minuit.", "Everyone sings in tune after midnight."],
+    ["Rappel : ce soir, Uber ou capitaine de soirée.", "Reminder: tonight it's a cab or a designated driver."]],
+  market: [["Tu viens pour du pain, tu repars avec un panier entier.", "In for bread, out with a full cart."],
+    ["Boss final : la caisse automatique et son « article inattendu ».", "Final boss: the self-checkout's 'unexpected item'."],
+    ["Le rayon gâteaux te regarde. Ne le regarde pas.", "The snack aisle is staring. Don't stare back."]],
+  fuel: [["Point de ravitaillement de ta monture.", "Refuel point for your ride."],
+    ["Là où les prix montent plus vite que ta voiture.", "Where prices climb faster than your car."],
+    ["Fais le plein, et pas de la boutique à sandwichs.", "Fill the tank, not your face."]],
+  garage: [["Ta voiture fait un bruit bizarre ? Eux aussi, quand ils voient le devis.", "Weird noise? They make one too, at the quote."],
+    ["Atelier de réparation de ta monture. Pas de cheat code ici.", "Your ride's repair shop. No cheat codes."],
+    ["Ici, « c'est rien de grave » se dit avec un regard inquiet.", "Here, 'nothing serious' comes with a worried look."]],
+  wash: [["Ta voiture mérite un spa, elle aussi.", "Your car deserves a spa day too."],
+    ["Bain moussant pour carrosserie fatiguée.", "Bubble bath for a tired body kit."],
+    ["Il va pleuvoir demain, c'est la loi.", "It'll rain tomorrow. That's the rule."]],
+  bank: [["Le coffre est solide. Braquage IRL se joue ailleurs.", "The vault is solid. Play Braquage IRL elsewhere."],
+    ["Ici, on regarde son solde en fermant un œil.", "Check your balance with one eye closed."],
+    ["Distributeur de billets et de petites déceptions.", "Cash dispenser, and tiny disappointments."]],
+  hotel: [["Point de sauvegarde avec petit-déj.", "Save point, breakfast included."],
+    ["Le lit est fait. Pour une fois, pas par toi.", "The bed is made. For once, not by you."],
+    ["Respawn garanti, oreillers moelleux en bonus.", "Guaranteed respawn, fluffy pillows included."]],
+  pharmacy: [["Potions de soin en vente libre.", "Healing potions, no prescription needed."],
+    ["La croix verte qui clignote, c'est pas un bonus, c'est l'heure d'ouverture.", "The flashing green cross isn't a power-up."],
+    ["Pour les vrais PV, pas ceux du jeu.", "For your real HP, not the game ones."]],
+  hospital: [["Les vrais héros sans cape bossent ici.", "Real heroes without capes work here."],
+    ["Respawn officiel. À éviter si possible.", "Official respawn. Avoid if you can."]],
+  police: [["Ici, pas de code de triche. Roule propre.", "No cheat codes here. Drive clean."],
+    ["Le seul endroit où « je connais quelqu'un » ne marche pas.", "Where 'I know a guy' doesn't work."]]
+};
+const quip = p => { const list = QUIPS[p.cat]; if (!list) return ''; let h = 0; for (const c of p.id) h = (h * 31 + c.charCodeAt(0)) >>> 0; return list[h % list.length][S.lang === 'en' ? 1 : 0]; };
+
 
 // ================= État =================
 let pos = null, compass = 0, heading = 0, pois = [], poiCenter = null, poiBusy = false;
@@ -331,7 +389,7 @@ async function loadPOIs(lat, lng, force) {
       const t = e.tags || {}, c = CATS.find(c => c[3](t)); if (!c) continue;
       const la = e.lat ?? e.center?.lat, lo = e.lon ?? e.center?.lon; if (la == null) continue;
       per[c[0]] = (per[c[0]] || 0) + 1; if (per[c[0]] > 40) continue;
-      pois.push({ id: e.type + e.id, cat: c[0], name: t.name || c[1].replace(/s$/, ''), lat: la, lng: lo });
+      pois.push({ id: e.type + e.id, cat: c[0], name: t.name || t.brand || NONAME[c[0]] || c[1], lat: la, lng: lo });
     }
     drawPOIs(); if (pos) onPos({ coords: pos });
   } catch { poiCenter = null; toast('Lieux indisponibles pour le moment, nouvel essai bientôt.'); }
@@ -445,7 +503,7 @@ function checkMonument() {
   const m = pois.filter(p => p.cat === 'monument' && !captured(p)).map(p => [p, dist(pos.latitude, pos.longitude, p.lat, p.lng)]).filter(x => x[1] <= 150).sort((a, b) => a[1] - b[1])[0]?.[0] || null;
   if (m && m.id !== nearMon?.id) say(line('mon', { n: m.name }));
   nearMon = m; $('mon').style.display = m ? 'flex' : 'none';
-  if (m) { $('monName').textContent = m.name; $('monIco').innerHTML = blipHTML('monument', 38); }
+  if (m) { $('monName').textContent = m.name; $('monQuip').textContent = quip(m); $('monIco').innerHTML = blipHTML('monument', 38); }
 }
 $('mon').onclick = () => { capTarget = nearMon; $('photoIn').click(); };
 $('photoIn').onchange = e => {
@@ -454,7 +512,7 @@ $('photoIn').onchange = e => {
     const s = Math.min(1, 480 / Math.max(img.width, img.height)), c = document.createElement('canvas');
     c.width = img.width * s; c.height = img.height * s; c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
     const today = new Date().toDateString(), first = !caps.some(x => new Date(x.date).toDateString() === today), pts = 100 + (first ? 50 : 0);
-    caps.unshift({ key: capKey(capTarget), name: capTarget.name, date: Date.now(), pts, img: c.toDataURL('image/jpeg', .7) });
+    caps.unshift({ key: capKey(capTarget), name: capTarget.name, quip: quip(capTarget), date: Date.now(), pts, img: c.toDataURL('image/jpeg', .7) });
     if (!store.set('bn.caps', caps)) { caps[0].img = ''; store.set('bn.caps', caps); toast('Mémoire pleine : photo non gardée, points comptés.'); }
     URL.revokeObjectURL(img.src); $('pts').textContent = points(); toast(`+${pts} PTS`); say(line('pts', { p: pts })); navigator.vibrate?.([80, 40, 120]);
     capTarget = null; drawPOIs(); checkMonument();
@@ -463,7 +521,7 @@ $('photoIn').onchange = e => {
 };
 $('openBook').onclick = () => {
   $('bookPts').textContent = points(); $('bookSub').textContent = `POINTS · ${caps.length} MONUMENT${caps.length > 1 ? 'S' : ''}`;
-  $('bookGrid').innerHTML = caps.length ? caps.map(c => `<div><div style="height:120px;border-radius:14px;background:#2a1f3d center/cover;${c.img ? `background-image:url(${c.img})` : ''}"></div><div style="font-weight:800;font-size:13px;margin-top:6px">${esc(c.name)}</div><div class="muted">${new Date(c.date).toLocaleDateString('fr-FR')} · <span style="color:var(--warm)">+${c.pts}</span></div></div>`).join('')
+  $('bookGrid').innerHTML = caps.length ? caps.map(c => `<div><div style="height:120px;border-radius:14px;background:#2a1f3d center/cover;${c.img ? `background-image:url(${c.img})` : ''}"></div><div style="font-weight:800;font-size:13px;margin-top:6px">${esc(c.name)}</div>${c.quip ? `<div class="muted" style="font-style:italic">${esc(c.quip)}</div>` : ''}<div class="muted">${new Date(c.date).toLocaleDateString('fr-FR')} · <span style="color:var(--warm)">+${c.pts}</span></div></div>`).join('')
     : `<div class="pn" style="grid-column:1/-1;text-align:center">Aucun monument pour l'instant. Ils apparaissent en orange sur la carte.</div>`;
   $('ovBook').classList.add('on');
 };
@@ -497,7 +555,8 @@ function renderChips() {
 function showCard(p) {
   const d = pos ? fmtD(dist(pos.latitude, pos.longitude, p.lat, p.lng)) : '';
   const canCap = p.cat === 'monument' && !captured(p) && pos && dist(pos.latitude, pos.longitude, p.lat, p.lng) <= 150;
-  $('card').innerHTML = `<div class="row">${blipHTML(p.cat, 40, captured(p))}<div style="flex:1;min-width:0"><div style="font-weight:800;font-size:16px">${esc(p.name)}</div><div class="muted">${CAT[p.cat].label}${d ? ' · ' + d : ''}</div></div></div>
+  $('card').innerHTML = `<div class="row">${blipHTML(p.cat, 40, captured(p))}<div style="flex:1;min-width:0"><div style="font-weight:800;font-size:16px">${esc(p.name)}</div><div class="muted">${SING[p.cat]}${d ? ' · ' + d : ''}</div></div></div>
+    <div style="font-size:14px;font-style:italic;margin-top:8px;color:rgba(255,255,255,.9)">${esc(quip(p))}</div>
     <div class="row" style="margin-top:10px"><button class="btn" id="cRoute">ITINÉRAIRE</button>${p.cat === 'monument' ? `<button class="btn warm" id="cCap" ${canCap ? '' : 'disabled'}>${captured(p) ? 'DÉJÀ PRIS' : canCap ? '+100 PTS' : 'APPROCHE-TOI'}</button>` : ''}</div>`;
   $('card').style.display = 'block';
   $('cRoute').onclick = () => setDest({ name: p.name, lat: p.lat, lng: p.lng });
