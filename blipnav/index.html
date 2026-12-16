@@ -129,6 +129,7 @@ body.camOn #camBar{display:flex}
 #clSelf{position:absolute;right:10px;bottom:10px;width:30%;border-radius:12px;border:2px solid #fff;display:none;transform:scaleX(-1)}
 #clSelf.on{display:block}
 #clSelf.back{transform:none}
+#camsChip{position:absolute;left:-4px;top:40px;z-index:700;height:34px;border-radius:12px;background:#2F7BFF;border:0;color:#fff;display:flex;align-items:center;gap:5px;padding:0 10px;font:400 12px Bungee,system-ui}
 #lvlChip{position:absolute;left:-4px;bottom:-4px;z-index:700;height:40px;border-radius:12px;background:var(--panel);display:flex;align-items:center;padding:0 10px;font:400 13px Bungee,system-ui;color:var(--warm)}
 .other{display:flex;flex-direction:column;align-items:center;pointer-events:none}
 .other span{margin-top:2px;background:rgba(0,0,0,.7);color:#fff;font:700 10px Inter,system-ui;padding:1px 6px;border-radius:99px;white-space:nowrap}
@@ -202,9 +203,10 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
     <div id="north"><b>N</b></div>
     <button class="v3d" id="r3d" style="right:-4px;bottom:-4px" aria-label="Basculer 3D ou 2D">3D</button>
     <button id="wxChip" aria-label="Météo" style="display:none"></button>
+    <button id="camsChip" aria-label="Webcams du monde">📹 <span>CAMS</span></button>
     <div id="lvlChip">NIV 1</div>
     <div id="playersChip"></div>
-    <div id="privChip" style="position:absolute;left:-4px;top:40px;z-index:700;height:34px;border-radius:12px;background:var(--panel);display:none;align-items:center;gap:6px;padding:0 10px;font:700 12px Inter,system-ui"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FFC46B" stroke-width="2.6" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Zone privée : invisible</div>
+    <div id="privChip" style="position:absolute;left:-4px;top:84px;z-index:700;height:34px;border-radius:12px;background:var(--panel);display:none;align-items:center;gap:6px;padding:0 10px;font:700 12px Inter,system-ui"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FFC46B" stroke-width="2.6" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Zone privée : invisible</div>
   </div></div>
   <div class="pn row" id="speedBox">
     <div><div class="big" id="spd">0</div><div style="font-size:11px;font-weight:800;color:var(--warm)">KM/H</div></div>
@@ -2536,6 +2538,12 @@ function webcamsToggle() {
   if (!wcOn) { for (const mk of wcams.values()) mk.remove(); wcams.clear(); return; }
   notif('📹', 'Webcams du monde', KEY.windy() ? 'Touche une caméra pour la regarder' : 'Caméras routières en direct (USA) · rouge = vidéo', '#2F7BFF', false); loadWebcams();
 }
+
+$('camsChip').onclick = e => {
+  e.stopPropagation(); $('openMap').click();
+  const go = () => { if (!fmap?._ready) return setTimeout(go, 200); if (!wcOn) webcamsToggle(); };
+  setTimeout(go, 300);
+};
 
 // ================= Webcams publiques autour du point regardé =================
 $('openCams').onclick = async () => {
