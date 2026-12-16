@@ -439,7 +439,7 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
 <div class="overlay" id="ovCam1"><div class="sheet pn">
   <div class="d" id="w1Title" style="font-size:18px;text-align:center"></div>
   <div class="muted" id="w1Where" style="text-align:center"></div>
-  <div style="position:relative;width:100%;aspect-ratio:16/10;border-radius:16px;overflow:hidden;background:#000"><iframe id="w1Frame" title="Webcam" allow="autoplay; fullscreen" style="position:absolute;inset:0;width:100%;height:100%;border:0"></iframe></div>
+  <div style="position:relative;width:100%;aspect-ratio:16/10;border-radius:16px;overflow:hidden;background:#000"><iframe id="w1Frame" title="Webcam" allow="autoplay; fullscreen" style="position:absolute;inset:0;width:100%;height:100%;border:0"></iframe><img id="w1Img" alt="Image de la caméra" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:none"><video id="w1Vid" playsinline muted autoplay controls style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:none;background:#000"></video><div id="w1Live" class="d" style="position:absolute;left:8px;top:8px;background:#E8342B;color:#fff;font-size:11px;padding:3px 8px;border-radius:8px;display:none">EN DIRECT</div></div>
   <a id="w1Link" target="_blank" rel="noopener" class="muted" style="text-align:center;color:#fff">Webcams fournies par Windy.com · voir en grand ›</a>
   <button class="btn ghost" id="w1Close" style="color:#fff">FERMER</button>
 </div></div>
@@ -1123,7 +1123,7 @@ function openFull() {
       dropPin(e.lngLat.lat, e.lngLat.lng);
     });
     fmap.on('idle', () => harvest(fmap));
-    let mvT = null; fmap.on('moveend', () => { clearTimeout(mvT); mvT = setTimeout(() => { drawPOIs(); loadView(false); loadWebcams(); }, 400); });
+    let mvT = null; fmap.on('moveend', () => { clearTimeout(mvT); mvT = setTimeout(() => { drawPOIs(); loadView(false); loadWebcams(); if (wcOn) openCamView(); }, 400); });
   }
   setTimeout(() => { fmap.resize(); if (pos) fmap.jumpTo({ center: [pos.longitude, pos.latitude] }); }, 30);
   renderChips(); drawPOIs(); drawRoute(); drawMeFull(); drawCar(); drawCrates(); drawEventsFull(); drawMeetsFull();
@@ -2490,21 +2490,56 @@ async function loadWebcams() {
 }
 const wpick = x => typeof x === 'string' ? x : (x && (x.embed || x.link)) || null;
 function openWebcam(w) {
+  w1Reset();
   const pl = w.player || {}, src = wpick(pl.live) || wpick(pl.day) || wpick(pl.month) || wpick(pl.lifetime) || `https://webcams.windy.com/webcams/public/embed/player/${w.webcamId}/day`;
   $('w1Title').textContent = w.title || 'Webcam'; $('w1Where').textContent = [w.location?.city, w.location?.country].filter(Boolean).join(', ');
   $('w1Frame').src = src; $('w1Link').href = w.urls?.detail || `https://www.windy.com/webcams/${w.webcamId}`;
   $('ovCam1').classList.add('on');
 }
-$('w1Close').onclick = () => { $('w1Frame').src = 'about:blank'; $('ovCam1').classList.remove('on'); };
+let w1Timer = null, w1Hls = null;
+function w1Reset() { clearInterval(w1Timer); w1Timer = null; try { w1Hls?.destroy(); } catch {} w1Hls = null; $('w1Frame').src = 'about:blank'; $('w1Frame').style.display = ''; $('w1Img').style.display = 'none'; $('w1Img').removeAttribute('src'); const v = $('w1Vid'); v.pause(); v.removeAttribute('src'); v.load(); v.style.display = 'none'; $('w1Live').style.display = 'none'; }
+$('w1Close').onclick = () => { w1Reset(); $('ovCam1').classList.remove('on'); };
+// Caméras routières publiques (données ouvertes OpenTrafficCamMap, licence MIT) : sans clé
+let ocams = null, ocamsP = null;
+async function openCamsData() { if (ocams) return ocams; ocamsP = ocamsP || fetch('../shared/cams-usa.json').then(r => r.json()).then(a => (ocams = a)).catch(() => (ocamsP = null, [])); return ocamsP; }
+async function openCamView() {
+  const m = fmap; if (!m?._ready) return; const b = m.getBounds();
+  const inUS = b.getEast() > -170 && b.getWest() < -60 && b.getNorth() > 18 && b.getSouth() < 72;
+  let feats = [];
+  if (wcOn && inUS) { const a = await openCamsData(); feats = a.filter(c => c[0] > b.getSouth() && c[0] < b.getNorth() && c[1] > b.getWest() && c[1] < b.getEast()).slice(0, 800).map((c, i) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [c[1], c[0]] }, properties: { d: c[2], u: c[3], v: c[4] } })); }
+  const data = { type: 'FeatureCollection', features: feats };
+  if (m.getSource('ocams')) m.getSource('ocams').setData(data);
+  else {
+    m.addSource('ocams', { type: 'geojson', data });
+    m.addLayer({ id: 'ocams', type: 'circle', source: 'ocams', paint: { 'circle-color': ['case', ['==', ['get', 'v'], 1], '#E8342B', '#2F7BFF'], 'circle-radius': ['interpolate', ['linear'], ['zoom'], 6, 3, 12, 7, 16, 11], 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
+    m.on('click', 'ocams', e => { const p = e.features?.[0]?.properties; if (p) openOpenCam(p); });
+    m.on('mouseenter', 'ocams', () => m.getCanvas().style.cursor = 'pointer');
+  }
+  return feats.length;
+}
+async function openOpenCam(p) {
+  w1Reset(); $('w1Title').textContent = p.d || 'Caméra routière'; $('w1Where').textContent = 'Caméra publique du réseau routier'; $('w1Frame').style.display = 'none';
+  $('w1Link').textContent = 'Données ouvertes OpenTrafficCamMap · caméras publiques'; $('w1Link').href = 'https://github.com/AidanWelch/OpenTrafficCamMap';
+  $('ovCam1').classList.add('on');
+  if (+p.v === 1) {
+    const v = $('w1Vid'); v.style.display = ''; $('w1Live').style.display = '';
+    if (v.canPlayType('application/vnd.apple.mpegurl')) { v.src = p.u; v.play().catch(() => {}); }
+    else { try { if (!window.Hls) await loadScript('https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js'); w1Hls = new Hls(); w1Hls.loadSource(p.u); w1Hls.attachMedia(v); v.play().catch(() => {}); } catch { toast('Vidéo indisponible.'); } }
+  } else {
+    const img = $('w1Img'); img.style.display = ''; const load = () => { img.src = p.u + (p.u.includes('?') ? '&' : '?') + 't=' + Date.now(); }; load(); w1Timer = setInterval(load, 6000);
+    img.onerror = () => { $('w1Where').textContent = 'Caméra momentanément hors ligne.'; };
+  }
+}
 function webcamsToggle() {
   wcOn = !wcOn; $('openCams').style.background = wcOn ? '#2F7BFF' : '';
+  openCamView().then(n => { if (wcOn && !n && !KEY.windy()) { notif('🗽', 'Caméras ouvertes : USA', 'Je t’emmène à Los Angeles pour voir les caméras en direct', '#2F7BFF', false); fmap.flyTo({ center: [-118.25, 34.05], zoom: 11, pitch: 0, duration: 2500 }); } });
   if (!wcOn) { for (const mk of wcams.values()) mk.remove(); wcams.clear(); return; }
-  notif('📹', 'Webcams du monde', 'Touche une caméra bleue pour la regarder', '#2F7BFF', false); loadWebcams();
+  notif('📹', 'Webcams du monde', KEY.windy() ? 'Touche une caméra pour la regarder' : 'Caméras routières en direct (USA) · rouge = vidéo', '#2F7BFF', false); loadWebcams();
 }
 
 // ================= Webcams publiques autour du point regardé =================
 $('openCams').onclick = async () => {
-  if (KEY.windy()) return webcamsToggle();
+  return webcamsToggle();
   const c = fmap ? fmap.getCenter() : { lat: pos?.latitude || 48.85, lng: pos?.longitude || 2.35 }, z = Math.round(fmap?.getZoom() || 11);
   let city = '';
   try { const j = await getJSON(`https://photon.komoot.io/reverse?lat=${c.lat}&lon=${c.lng}&lang=fr`); const p = j.features?.[0]?.properties || {}; city = p.city || p.town || p.village || p.county || p.state || ''; } catch {}
