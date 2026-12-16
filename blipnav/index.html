@@ -18,7 +18,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
 :root{--warm:#FFC46B;--accent:#FF5F6D;--route:#2EF2D0;--third:#C04BD9;--ink:#2A0F1F;--panel:rgba(22,12,38,.86);
---sky:linear-gradient(180deg,#FFA24C 0%,#FF5F6D 24%,#7A2E6E 50%,#1B1535 74%,#120E26 100%);--tiles:sepia(.25) hue-rotate(235deg) saturate(1.6) brightness(1.15)}
+--sky:linear-gradient(180deg,#FFA24C 0%,#FF5F6D 24%,#7A2E6E 50%,#1B1535 74%,#120E26 100%);--tiles:brightness(.6) invert(1) contrast(3) hue-rotate(200deg) saturate(.3) brightness(.7) sepia(.3) hue-rotate(250deg) saturate(2.5)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:#120E26;color:#fff;font:16px/1.4 Inter,system-ui,sans-serif;overflow:hidden;overscroll-behavior:none}
 button,input{font:inherit;color:inherit}
@@ -162,7 +162,7 @@ button,input{font:inherit;color:inherit}
   </div>
   <b>Thèmes</b>
   <div class="grid2" id="themes"></div>
-  <div class="muted" style="text-align:center">Données : © contributeurs OpenStreetMap, CARTO, OSRM.</div>
+  <div class="muted" style="text-align:center">Données : © contributeurs OpenStreetMap, OSRM.</div>
   <button class="btn" data-close="ovSet">OK</button>
 </div></div>
 
@@ -189,13 +189,13 @@ async function getJSON(url, opts) { const r = await fetch(url, opts); if (!r.ok)
 // ================= Thèmes =================
 const THEMES = {
   sunset: { name: 'Coucher de soleil', warm: '#FFC46B', accent: '#FF5F6D', route: '#2EF2D0', third: '#C04BD9', ink: '#2A0F1F', panel: 'rgba(22,12,38,.86)',
-    sky: 'linear-gradient(180deg,#FFA24C 0%,#FF5F6D 24%,#7A2E6E 50%,#1B1535 74%,#120E26 100%)', tiles: 'sepia(.25) hue-rotate(235deg) saturate(1.6) brightness(1.15)' },
+    sky: 'linear-gradient(180deg,#FFA24C 0%,#FF5F6D 24%,#7A2E6E 50%,#1B1535 74%,#120E26 100%)', tiles: 'brightness(.6) invert(1) contrast(3) hue-rotate(200deg) saturate(.3) brightness(.7) sepia(.3) hue-rotate(250deg) saturate(2.5)' },
   neon: { name: 'Néon de nuit', warm: '#FFB300', accent: '#FF2D95', route: '#00E5FF', third: '#7C4DFF', ink: '#0A0A12', panel: 'rgba(11,11,20,.88)',
-    sky: 'linear-gradient(180deg,#0A0A12,#0F0F1E 40%,#1A0B24 75%,#0A0A12)', tiles: 'brightness(1.1) contrast(1.1)' },
+    sky: 'linear-gradient(180deg,#0A0A12,#0F0F1E 40%,#1A0B24 75%,#0A0A12)', tiles: 'brightness(.6) invert(1) contrast(3) hue-rotate(200deg) saturate(.3) brightness(.65) sepia(.25) hue-rotate(190deg) saturate(2)' },
   lagoon: { name: 'Lagon', warm: '#FFD166', accent: '#FF7B54', route: '#06D6A0', third: '#118AB2', ink: '#062F3D', panel: 'rgba(6,52,70,.86)',
-    sky: 'linear-gradient(180deg,#7FDBFF,#39C3D6 25%,#118AB2 50%,#0B5C7A 75%,#073B4C)', tiles: 'sepia(.3) hue-rotate(150deg) saturate(1.3) brightness(1.2)' },
+    sky: 'linear-gradient(180deg,#7FDBFF,#39C3D6 25%,#118AB2 50%,#0B5C7A 75%,#073B4C)', tiles: 'brightness(.6) invert(1) contrast(3) hue-rotate(200deg) saturate(.3) brightness(.75) sepia(.3) hue-rotate(140deg) saturate(2)' },
   chrome: { name: 'Chrome', warm: '#E6E6E6', accent: '#FFFFFF', route: '#FFFFFF', third: '#9A9A9A', ink: '#000000', panel: 'rgba(17,17,17,.88)',
-    sky: 'linear-gradient(180deg,#2B2B2B,#1A1A1A 40%,#0A0A0A 80%,#000)', tiles: 'grayscale(1) brightness(1.1)' }
+    sky: 'linear-gradient(180deg,#2B2B2B,#1A1A1A 40%,#0A0A0A 80%,#000)', tiles: 'brightness(.6) invert(1) contrast(3) hue-rotate(200deg) saturate(.3) grayscale(1) brightness(.7)' }
 };
 const S = store.get('bn.settings', { theme: 'sunset', lang: navigator.language?.startsWith('fr') ? 'fr' : 'en', guide: 'maya', zones: true, filters: {} });
 const saveS = () => store.set('bn.settings', S);
@@ -344,10 +344,10 @@ function say(text) {
 }
 
 // ================= Cartes =================
-const TILE = 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
-const ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/">CARTO</a>';
+const TILE = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
 const rmap = L.map('rmap', { zoomControl: false, attributionControl: false, dragging: false, touchZoom: false, scrollWheelZoom: false, doubleClickZoom: false, boxZoom: false, keyboard: false, tap: false, zoomSnap: 0.25 }).setView([48.8566, 2.3522], 16);
-L.tileLayer(TILE, { subdomains: 'abcd', maxZoom: 19 }).addTo(rmap);
+L.tileLayer(TILE, { maxZoom: 19 }).addTo(rmap);
 let fmap = null;
 const layers = { r: { poi: L.layerGroup().addTo(rmap), route: L.layerGroup().addTo(rmap) }, f: null };
 
@@ -531,7 +531,7 @@ function openFull() {
   $('full').classList.add('on');
   if (!fmap) {
     fmap = L.map('fmap', { zoomControl: false }).setView(pos ? [pos.latitude, pos.longitude] : rmap.getCenter(), 15);
-    L.tileLayer(TILE, { subdomains: 'abcd', maxZoom: 19, attribution: ATTR }).addTo(fmap);
+    L.tileLayer(TILE, { maxZoom: 19, attribution: ATTR }).addTo(fmap);
     layers.f = { poi: L.layerGroup().addTo(fmap), route: L.layerGroup().addTo(fmap), me: L.layerGroup().addTo(fmap) };
     fmap.on('click', () => { $('card').style.display = 'none'; $('results').style.display = 'none'; });
   }
