@@ -15,7 +15,7 @@
 <link rel="icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Inter:wght@500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <style>
 :root{--warm:#FFC46B;--accent:#FF5F6D;--route:#2EF2D0;--third:#C04BD9;--ink:#2A0F1F;--panel:rgba(22,12,38,.86);--cash:#3DDC84;
 --sky:linear-gradient(180deg,#FFA24C 0%,#FF5F6D 24%,#7A2E6E 50%,#1B1535 74%,#120E26 100%);--tiles:brightness(.6) invert(1) contrast(3) hue-rotate(200deg) saturate(.3) brightness(.7) sepia(.3) hue-rotate(250deg) saturate(2.5)}
@@ -42,10 +42,8 @@ label.f{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:70
 .chip{border:2px solid rgba(255,255,255,.2);background:var(--panel);border-radius:99px;padding:8px 12px;font-weight:700;font-size:13px;display:flex;gap:6px;align-items:center}
 .chip.sel{border-color:var(--route)}
 .mapbox{height:280px;border-radius:16px;overflow:hidden}
-.leaflet-tile-pane{filter:var(--tiles)}
-.leaflet-container{background:#1b1535;font:inherit}
-.leaflet-control-attribution{font-size:9px;background:rgba(0,0,0,.5)!important;color:#ccc}
-.leaflet-control-attribution a{color:#ddd}
+.maplibregl-map{font:inherit;background:#1b1535}
+.maplibregl-ctrl-attrib{font-size:9px}
 #game{padding:0;background:#1b1535}
 #gmap{position:absolute;inset:0}
 .hud{position:absolute;left:12px;right:12px;z-index:500;display:flex;flex-direction:column;gap:10px}
@@ -148,7 +146,7 @@ label.f{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:70
   </div>
   <div class="pop" id="gPop" style="opacity:0">+100</div>
   <div class="hud bot">
-    <button class="btn ghost" id="gCenter" style="flex:none;align-self:flex-end;min-height:44px">RECENTRER</button>
+    <div class="row" style="justify-content:flex-end"><button class="btn ghost" id="g3d" style="flex:none;min-height:44px;min-width:56px">3D</button><button class="btn ghost" id="gCenter" style="flex:none;min-height:44px">RECENTRER</button></div>
     <div id="gAction" style="display:flex"></div>
   </div>
 </section>
@@ -214,7 +212,7 @@ label.f{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:70
 <input type="file" id="photoIn" accept="image/*" capture="environment" hidden>
 <div class="toast" id="toast"></div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
 {
@@ -256,6 +254,7 @@ function applyTheme(id) {
   for (const k of ['warm', 'accent', 'route', 'third', 'ink', 'panel', 'sky', 'tiles']) r.setProperty('--' + k, t[k]);
   document.querySelector('meta[name=theme-color]').content = t.accent;
   store.set('bq.theme', themeId);
+  try { themeMap(stepMap); themeMap(gMap); } catch {}
 }
 function renderThemes() {
   $('themeGrid').innerHTML = Object.entries(THEMES).map(([id, t]) => `
@@ -360,13 +359,91 @@ function startGPS() {
 let onPos = () => {};
 
 // ---------- Leaflet ----------
-const TILE = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-const ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
-const newMap = el => { const m = L.map(el, { zoomControl: false, attributionControl: true }); L.tileLayer(TILE, { attribution: ATTR, maxZoom: 19 }).addTo(m); return m; };
-const kindIcon = k => L.divIcon({ className: '', iconSize: [40, 40], iconAnchor: [20, 20],
-  html: `<div class="blip" style="background:${KINDS[k].color};box-shadow:0 0 14px ${KINDS[k].color}">${ico(k, 18, 'var(--ink)')}</div>` });
-const playerIcon = deg => L.divIcon({ className: 'player', iconSize: [28, 34], iconAnchor: [14, 17],
-  html: `<svg width="28" height="34" viewBox="0 0 26 32" style="transform:rotate(${deg || 0}deg)"><path d="M13 1L25 31 13 23 1 31z" fill="#fff" style="stroke:var(--accent)" stroke-width="2.6" stroke-linejoin="round"/></svg>` });
+// ================= Carte vectorielle (MapLibre + OpenFreeMap, sans clé) =================
+const MAPCOL = {
+  sunset: { land: '#2a1f3d', park: '#1f4a3a', water: '#0E5A6B', road: '#4f3e6a', major: '#7a5fa3', bld: '#46336a', label: '#F2E6FF', halo: '#2a1f3d' },
+  neon:   { land: '#0d0d18', park: '#0f2a1e', water: '#062433', road: '#26263e', major: '#3a3a66', bld: '#1d1d34', label: '#9adfff', halo: '#0d0d18' },
+  lagoon: { land: '#0b3a4a', park: '#11624f', water: '#0a5d86', road: '#1f6273', major: '#2f8ea0', bld: '#155566', label: '#E6FBFF', halo: '#0b3a4a' },
+  chrome: { land: '#151515', park: '#1f1f1f', water: '#0a0a0a', road: '#363636', major: '#555555', bld: '#2a2a2a', label: '#e0e0e0', halo: '#151515' }
+};
+const NOT = list => ['!', ['match', ['get', 'class'], list, true, false]];
+const W = (a, b, c) => ['interpolate', ['exponential', 1.5], ['zoom'], 12, ['match', ['get', 'class'], ['motorway', 'trunk'], a[0], ['primary', 'secondary'], b[0], c[0]], 18, ['match', ['get', 'class'], ['motorway', 'trunk'], a[1], ['primary', 'secondary'], b[1], c[1]]];
+function mapStyle(themeId) {
+  const c = MAPCOL[themeId] || MAPCOL.sunset;
+  const roadFilter = ['all', NOT(['path', 'track', 'rail', 'transit', 'ferry', 'aerialway', 'bridge', 'pier'])];
+  return {
+    version: 8,
+    glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
+    sources: { omt: { type: 'vector', url: 'https://tiles.openfreemap.org/planet' } },
+    layers: [
+      { id: 'bg', type: 'background', paint: { 'background-color': c.land } },
+      { id: 'park', type: 'fill', source: 'omt', 'source-layer': 'park', paint: { 'fill-color': c.park } },
+      { id: 'green', type: 'fill', source: 'omt', 'source-layer': 'landcover', filter: ['match', ['get', 'class'], ['grass', 'wood', 'farmland'], true, false], paint: { 'fill-color': c.park, 'fill-opacity': .6 } },
+      { id: 'water', type: 'fill', source: 'omt', 'source-layer': 'water', paint: { 'fill-color': c.water } },
+      { id: 'paths', type: 'line', source: 'omt', 'source-layer': 'transportation', minzoom: 15, filter: ['match', ['get', 'class'], ['path', 'track'], true, false], paint: { 'line-color': c.road, 'line-width': 1, 'line-dasharray': [2, 2] } },
+      { id: 'roads', type: 'line', source: 'omt', 'source-layer': 'transportation', filter: roadFilter, layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': ['match', ['get', 'class'], ['motorway', 'trunk', 'primary'], c.major, c.road], 'line-width': W([2, 26], [1.5, 20], [.6, 12]) } },
+      { id: 'bld2d', type: 'fill', source: 'omt', 'source-layer': 'building', minzoom: 14, paint: { 'fill-color': c.bld, 'fill-opacity': .9 } },
+      { id: 'bld3d', type: 'fill-extrusion', source: 'omt', 'source-layer': 'building', minzoom: 14,
+        paint: { 'fill-extrusion-color': c.bld, 'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 8], 'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0], 'fill-extrusion-opacity': .92 } },
+      { id: 'route-glow', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#2EF2D0', 'line-width': 18, 'line-opacity': .3 } },
+      { id: 'route', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#2EF2D0', 'line-width': 7 } },
+      { id: 'zone-fill', type: 'fill', source: 'zone', paint: { 'fill-color': '#C04BD9', 'fill-opacity': .22 } },
+      { id: 'zone-line', type: 'line', source: 'zone', paint: { 'line-color': '#C04BD9', 'line-width': 3 } },
+      { id: 'road-names', type: 'symbol', source: 'omt', 'source-layer': 'transportation_name', minzoom: 14,
+        layout: { 'symbol-placement': 'line', 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': 12 },
+        paint: { 'text-color': c.label, 'text-halo-color': c.halo, 'text-halo-width': 1.5 } },
+      { id: 'places', type: 'symbol', source: 'omt', 'source-layer': 'place', filter: ['match', ['get', 'class'], ['city', 'town', 'village', 'suburb', 'neighbourhood'], true, false],
+        layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-size': 13, 'text-transform': 'uppercase', 'text-letter-spacing': .08 },
+        paint: { 'text-color': c.label, 'text-halo-color': c.halo, 'text-halo-width': 2 } }
+    ].map(l => (l.source === 'route' || l.source === 'zone') ? l : l)
+  };
+}
+const EMPTY = { type: 'FeatureCollection', features: [] };
+function newMap(el, opts = {}) {
+  const st = mapStyle(currentTheme());
+  st.sources.route = { type: 'geojson', data: EMPTY };
+  st.sources.zone = { type: 'geojson', data: EMPTY };
+  const m = new maplibregl.Map({ container: el, style: st, center: opts.center || [2.3522, 48.8566], zoom: opts.zoom || 16, pitch: opts.pitch || 0,
+    attributionControl: opts.attribution === false ? false : { compact: true, customAttribution: '© OpenStreetMap · OpenFreeMap' },
+    interactive: opts.interactive !== false, dragRotate: false, pitchWithRotate: false, maxPitch: 70 });
+  m.touchZoomRotate?.disableRotation?.();
+  m.once('style.load', () => { m._ready = true; set3D(m, is3D()); themeMap(m); (m._onReady || []).forEach(f => f()); });
+  return m;
+}
+const whenReady = (m, f) => m._ready ? f() : (m._onReady = [...(m._onReady || []), f]);
+function themeMap(m) {
+  if (!m || !m._ready) return;
+  const c = MAPCOL[currentTheme()] || MAPCOL.sunset, css = k => getComputedStyle(document.documentElement).getPropertyValue('--' + k).trim();
+  const P = (id, k, v) => { try { m.setPaintProperty(id, k, v); } catch {} };
+  P('bg', 'background-color', c.land); P('park', 'fill-color', c.park); P('green', 'fill-color', c.park); P('water', 'fill-color', c.water);
+  P('paths', 'line-color', c.road); P('roads', 'line-color', ['match', ['get', 'class'], ['motorway', 'trunk', 'primary'], c.major, c.road]);
+  P('bld2d', 'fill-color', c.bld); P('bld3d', 'fill-extrusion-color', c.bld);
+  for (const id of ['road-names', 'places']) { P(id, 'text-color', c.label); P(id, 'text-halo-color', c.halo); }
+  P('route', 'line-color', css('route')); P('route-glow', 'line-color', css('route'));
+}
+function set3D(m, on) {
+  if (!m || !m._ready) return;
+  try { m.setLayoutProperty('bld3d', 'visibility', on ? 'visible' : 'none'); m.setLayoutProperty('bld2d', 'visibility', on ? 'none' : 'visible'); } catch {}
+}
+function circleGeo(lat, lng, r, col) {
+  const pts = [], k = 1 / (111320 * Math.cos(lat * Math.PI / 180));
+  for (let i = 0; i <= 64; i++) { const a = i / 64 * 2 * Math.PI; pts.push([lng + Math.sin(a) * r * k, lat + Math.cos(a) * r / 110540]); }
+  return { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [pts] } }] };
+}
+function setZone(m, lat, lng, r, color) {
+  whenReady(m, () => { m.getSource('zone').setData(lat == null ? EMPTY : circleGeo(lat, lng, r)); if (color) { m.setPaintProperty('zone-fill', 'fill-color', color); m.setPaintProperty('zone-line', 'line-color', color); } });
+}
+function setRouteLine(m, coords) {
+  whenReady(m, () => m.getSource('route').setData(coords ? { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: coords } } : EMPTY));
+}
+const htmlMarker = (html, ll, anchor = 'center') => { const el = document.createElement('div'); el.innerHTML = html; return new maplibregl.Marker({ element: el, anchor }).setLngLat(ll); };
+
+const currentTheme = () => themeId;
+const is3D = () => store.get('bq.3d', true);
+const kindHTML = k => `<div class="blip" style="background:${KINDS[k].color};box-shadow:0 0 14px ${KINDS[k].color}">${ico(k, 18, 'var(--ink)')}</div>`;
+const playerHTML = deg => `<div class="player"><svg width="28" height="34" viewBox="0 0 26 32" style="transform:rotate(${deg || 0}deg)"><path d="M13 1L25 31 13 23 1 31z" fill="#fff" style="stroke:var(--accent)" stroke-width="2.6" stroke-linejoin="round"/></svg></div>`;
+const kindColor = k => getComputedStyle(document.documentElement).getPropertyValue(KINDS[k].color.slice(4, -1)).trim();
 
 // ---------- Éditeur ----------
 let draft = null, stepDraft = null, stepMap = null, stepMarker = null, stepCircle = null;
@@ -409,10 +486,10 @@ function openStep(i) {
   renderKinds(); show('stepEd');
   setTimeout(() => {
     if (!stepMap) {
-      stepMap = newMap('stMap');
-      stepMap.on('click', e => { stepDraft.lat = e.latlng.lat; stepDraft.lng = e.latlng.lng; placeStep(false); });
+      stepMap = newMap('stMap', { center: [stepDraft.lng, stepDraft.lat], zoom: 17 });
+      stepMap.on('click', e => { stepDraft.lat = e.lngLat.lat; stepDraft.lng = e.lngLat.lng; placeStep(false); });
     }
-    stepMap.invalidateSize(); placeStep(true);
+    stepMap.resize(); placeStep(true);
   }, 30);
 }
 function renderKinds() {
@@ -422,12 +499,11 @@ function renderKinds() {
   $('stAnsWrap').style.display = stepDraft.kind === 'riddle' ? '' : 'none';
 }
 function placeStep(center) {
-  const ll = [stepDraft.lat, stepDraft.lng];
-  if (stepMarker) stepMarker.remove(); if (stepCircle) stepCircle.remove();
-  const col = getComputedStyle(document.documentElement).getPropertyValue(KINDS[stepDraft.kind].color.slice(4, -1)).trim();
-  stepCircle = L.circle(ll, { radius: stepDraft.radius, color: col, weight: 2, fillOpacity: .2 }).addTo(stepMap);
-  stepMarker = L.marker(ll, { icon: kindIcon(stepDraft.kind) }).addTo(stepMap);
-  if (center) stepMap.setView(ll, 17);
+  const ll = [stepDraft.lng, stepDraft.lat];
+  if (stepMarker) stepMarker.remove();
+  setZone(stepMap, stepDraft.lat, stepDraft.lng, stepDraft.radius, kindColor(stepDraft.kind));
+  stepMarker = htmlMarker(kindHTML(stepDraft.kind), ll).addTo(stepMap);
+  if (center) stepMap.jumpTo({ center: ll, zoom: 17 });
 }
 $('stPts').oninput = e => { stepDraft.points = +e.target.value; $('stPtsLbl').textContent = stepDraft.points; };
 $('stRad').oninput = e => { stepDraft.radius = +e.target.value; $('stRadLbl').textContent = stepDraft.radius; placeStep(false); };
@@ -463,12 +539,13 @@ function startGame(plan) {
   G = { plan, i: 0, start: Date.now(), earned: 0, bonus: 0, over: false, timedOut: false, paused: false };
   show('game'); startGPS();
   setTimeout(() => {
+    const s = plan.steps[0], c = pos ? [pos.longitude, pos.latitude] : [s.lng, s.lat];
     if (!gMap) {
-      gMap = newMap('gmap');
+      gMap = newMap('gmap', { center: c, zoom: 17, pitch: is3D() ? 55 : 0 });
       gMap.on('dragstart', () => followMe = false);
     }
-    gMap.invalidateSize(); followMe = true;
-    const s = plan.steps[0]; gMap.setView(pos ? [pos.latitude, pos.longitude] : [s.lat, s.lng], 17);
+    gMap.resize(); followMe = true;
+    gMap.jumpTo({ center: c, zoom: 17, pitch: is3D() ? 55 : 0 });
     drawStep(); onPos();
   }, 30);
   try { navigator.wakeLock?.request('screen').then(w => wake = w).catch(() => {}); } catch {}
@@ -485,9 +562,9 @@ function tick() {
 }
 function drawStep() {
   if (gStepLayer) gStepLayer.remove();
-  const s = cur(); if (!s) return;
-  const col = getComputedStyle(document.documentElement).getPropertyValue(KINDS[s.kind].color.slice(4, -1)).trim();
-  gStepLayer = L.layerGroup([L.circle([s.lat, s.lng], { radius: s.radius, color: col, weight: 3, fillOpacity: .22 }), L.marker([s.lat, s.lng], { icon: kindIcon(s.kind) })]).addTo(gMap);
+  const s = cur(); if (!s) { setZone(gMap, null); return; }
+  setZone(gMap, s.lat, s.lng, s.radius, kindColor(s.kind));
+  gStepLayer = htmlMarker(kindHTML(s.kind), [s.lng, s.lat]).addTo(gMap);
   $('gLoot').textContent = G.earned;
   renderCard();
 }
@@ -545,7 +622,9 @@ function finish(timedOut) {
   close('ovPause'); renderHome(); show('end');
 }
 $('gQuit').onclick = () => confirmBox('Abandonner le coup ?', () => finish(true));
-$('gCenter').onclick = () => { followMe = true; if (pos) gMap.setView([pos.latitude, pos.longitude], Math.max(gMap.getZoom(), 16)); };
+$('gCenter').onclick = () => { followMe = true; if (pos) gMap.easeTo({ center: [pos.longitude, pos.latitude], zoom: Math.max(gMap.getZoom(), 16.5) }); };
+$('g3d').textContent = is3D() ? '3D' : '2D';
+$('g3d').onclick = () => { store.set('bq.3d', !is3D()); $('g3d').textContent = is3D() ? '3D' : '2D'; set3D(gMap, is3D()); set3D(stepMap, is3D()); gMap?.easeTo({ pitch: is3D() ? 55 : 0, duration: 600 }); };
 $('endHome').onclick = () => show('home');
 $('endShare').onclick = async () => {
   const url = location.origin + location.pathname;
@@ -555,11 +634,11 @@ $('endShare').onclick = async () => {
 
 onPos = () => {
   if (!G || G.over || !pos || !gMap) return;
-  const ll = [pos.latitude, pos.longitude];
+  const ll = [pos.longitude, pos.latitude];
   const deg = pos.heading && pos.speed > 0.5 ? pos.heading : 0;
-  if (!gPlayer) gPlayer = L.marker(ll, { icon: playerIcon(deg), zIndexOffset: 1000 }).addTo(gMap);
-  else { gPlayer.setLatLng(ll); gPlayer.setIcon(playerIcon(deg)); }
-  if (followMe) gMap.panTo(ll, { animate: true });
+  if (!gPlayer) gPlayer = htmlMarker(playerHTML(deg), ll).addTo(gMap);
+  else { gPlayer.setLngLat(ll); gPlayer.getElement().innerHTML = playerHTML(deg); }
+  if (followMe) gMap.easeTo({ center: ll, duration: 800 });
   const fast = (pos.speed || 0) * 3.6 > 25;
   $('ovPause').classList.toggle('on', fast);
   if (fast) return;

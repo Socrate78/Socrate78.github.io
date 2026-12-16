@@ -15,7 +15,7 @@
 <link rel="icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Inter:wght@500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <style>
 :root{--warm:#FFC46B;--accent:#FF5F6D;--route:#2EF2D0;--third:#C04BD9;--ink:#2A0F1F;--panel:rgba(22,12,38,.86);
 --sky:linear-gradient(180deg,#FFA24C 0%,#FF5F6D 24%,#7A2E6E 50%,#1B1535 74%,#120E26 100%);--tiles:brightness(.6) invert(1) contrast(3) hue-rotate(200deg) saturate(.3) brightness(.7) sepia(.3) hue-rotate(250deg) saturate(2.5)}
@@ -34,17 +34,16 @@ button,input{font:inherit;color:inherit}
 #radarWrap{flex:1;display:flex;align-items:center;justify-content:center;min-height:0}
 #radar{position:relative;width:min(88vw,44vh);aspect-ratio:1;border-radius:50%;padding:7px;background:conic-gradient(var(--warm),var(--accent),var(--third),var(--route),var(--warm));box-shadow:0 0 26px color-mix(in srgb,var(--accent) 60%,transparent)}
 #radarClip{position:relative;width:100%;height:100%;border-radius:50%;overflow:hidden;background:#1b1535}
-#rmapRot{position:absolute;left:-21%;top:-21%;width:142%;height:142%;transition:transform .5s linear}
+#rmapRot{position:absolute;inset:0}
 #rmap{width:100%;height:100%}
 #radarClip::after{content:"";position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle,transparent 58%,rgba(18,14,38,.6) 100%);pointer-events:none;z-index:500}
 #north{position:absolute;inset:0;transition:transform .5s linear;pointer-events:none;z-index:600}
 #north b{position:absolute;left:50%;top:-6px;transform:translateX(-50%);width:28px;height:28px;border-radius:50%;background:#fff;color:#A8183A;font:400 13px Bungee,system-ui;display:flex;align-items:center;justify-content:center}
 #me{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:550;pointer-events:none}
-.leaflet-tile-pane{filter:var(--tiles)}
-.leaflet-container{background:#1b1535;font:inherit}
-.leaflet-control-attribution{font-size:9px;background:rgba(0,0,0,.5)!important;color:#ccc}
-.leaflet-control-attribution a{color:#ddd}
-#rmap .leaflet-control-container{display:none}
+.maplibregl-map{font:inherit;background:#1b1535}
+.maplibregl-ctrl-attrib{font-size:9px}
+#me{transition:top .4s}
+.v3d{position:absolute;z-index:700;min-width:48px;height:40px;border-radius:12px;border:0;background:var(--panel);color:#fff;font:400 13px Bungee,system-ui;padding:0 10px}
 .blip{border-radius:50%;border:2px solid #fff;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.5)}
 .blip.done::after{content:"";position:absolute;right:-3px;top:-3px;width:10px;height:10px;border-radius:50%;background:#3DDC84;border:2px solid #fff}
 .dest{width:26px;height:26px;transform:rotate(45deg);border-radius:6px;background:var(--warm);border:2.5px solid #fff;box-shadow:0 0 12px var(--warm)}
@@ -111,6 +110,7 @@ button,input{font:inherit;color:inherit}
       <svg id="me" width="30" height="36" viewBox="0 0 26 32" aria-hidden="true"><path d="M13 1L25 31 13 23 1 31z" fill="#fff" style="stroke:var(--accent)" stroke-width="2.6" stroke-linejoin="round"/></svg>
     </div>
     <div id="north"><b>N</b></div>
+    <button class="v3d" id="r3d" style="right:-4px;bottom:-4px" aria-label="Basculer 3D ou 2D">3D</button>
   </div></div>
   <div class="pn row" id="speedBox">
     <div><div class="big" id="spd">0</div><div style="font-size:11px;font-weight:800;color:var(--warm)">KM/H</div></div>
@@ -133,7 +133,7 @@ button,input{font:inherit;color:inherit}
       <input id="q" type="search" placeholder="Adresse, lieu, ville…" enterkeyhint="search" aria-label="Rechercher">
     </div>
     <div class="pn res" id="results" style="display:none"></div>
-    <div class="chips" id="chips"></div>
+    <div class="row" style="align-items:flex-start"><div class="chips" id="chips" style="flex:1;min-width:0"></div><button class="v3d" id="f3d" style="position:static;flex:none" aria-label="Basculer 3D ou 2D">3D</button></div>
   </div>
   <div class="fbot">
     <div class="pn" id="card" style="display:none"></div>
@@ -162,14 +162,14 @@ button,input{font:inherit;color:inherit}
   </div>
   <b>Thèmes</b>
   <div class="grid2" id="themes"></div>
-  <div class="muted" style="text-align:center">Données : © contributeurs OpenStreetMap, OSRM.</div>
+  <div class="muted" style="text-align:center">Données : © contributeurs OpenStreetMap, OpenFreeMap, OSRM.</div>
   <button class="btn" data-close="ovSet">OK</button>
 </div></div>
 
 <input type="file" id="photoIn" accept="image/*" capture="environment" hidden>
 <div class="toast" id="toast"></div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
 // ================= Outils =================
@@ -203,7 +203,7 @@ const css = k => getComputedStyle(document.documentElement).getPropertyValue('--
 function applyTheme(id) {
   S.theme = THEMES[id] ? id : 'sunset'; const t = THEMES[S.theme], r = document.documentElement.style;
   for (const k of ['warm', 'accent', 'route', 'third', 'ink', 'panel', 'sky', 'tiles']) r.setProperty('--' + k, t[k]);
-  document.querySelector('meta[name=theme-color]').content = t.accent; saveS(); drawRoute();
+  document.querySelector('meta[name=theme-color]').content = t.accent; saveS(); drawRoute(); themeMap(rmap); themeMap(fmap);
 }
 
 // ================= Catégories =================
@@ -344,31 +344,106 @@ function say(text) {
 }
 
 // ================= Cartes =================
-const TILE = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-const ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
-const rmap = L.map('rmap', { zoomControl: false, attributionControl: false, dragging: false, touchZoom: false, scrollWheelZoom: false, doubleClickZoom: false, boxZoom: false, keyboard: false, tap: false, zoomSnap: 0.25 }).setView([48.8566, 2.3522], 16);
-L.tileLayer(TILE, { maxZoom: 19 }).addTo(rmap);
+// ================= Carte vectorielle (MapLibre + OpenFreeMap, sans clé) =================
+const MAPCOL = {
+  sunset: { land: '#2a1f3d', park: '#1f4a3a', water: '#0E5A6B', road: '#4f3e6a', major: '#7a5fa3', bld: '#46336a', label: '#F2E6FF', halo: '#2a1f3d' },
+  neon:   { land: '#0d0d18', park: '#0f2a1e', water: '#062433', road: '#26263e', major: '#3a3a66', bld: '#1d1d34', label: '#9adfff', halo: '#0d0d18' },
+  lagoon: { land: '#0b3a4a', park: '#11624f', water: '#0a5d86', road: '#1f6273', major: '#2f8ea0', bld: '#155566', label: '#E6FBFF', halo: '#0b3a4a' },
+  chrome: { land: '#151515', park: '#1f1f1f', water: '#0a0a0a', road: '#363636', major: '#555555', bld: '#2a2a2a', label: '#e0e0e0', halo: '#151515' }
+};
+const NOT = list => ['!', ['match', ['get', 'class'], list, true, false]];
+const W = (a, b, c) => ['interpolate', ['exponential', 1.5], ['zoom'], 12, ['match', ['get', 'class'], ['motorway', 'trunk'], a[0], ['primary', 'secondary'], b[0], c[0]], 18, ['match', ['get', 'class'], ['motorway', 'trunk'], a[1], ['primary', 'secondary'], b[1], c[1]]];
+function mapStyle(themeId) {
+  const c = MAPCOL[themeId] || MAPCOL.sunset;
+  const roadFilter = ['all', NOT(['path', 'track', 'rail', 'transit', 'ferry', 'aerialway', 'bridge', 'pier'])];
+  return {
+    version: 8,
+    glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
+    sources: { omt: { type: 'vector', url: 'https://tiles.openfreemap.org/planet' } },
+    layers: [
+      { id: 'bg', type: 'background', paint: { 'background-color': c.land } },
+      { id: 'park', type: 'fill', source: 'omt', 'source-layer': 'park', paint: { 'fill-color': c.park } },
+      { id: 'green', type: 'fill', source: 'omt', 'source-layer': 'landcover', filter: ['match', ['get', 'class'], ['grass', 'wood', 'farmland'], true, false], paint: { 'fill-color': c.park, 'fill-opacity': .6 } },
+      { id: 'water', type: 'fill', source: 'omt', 'source-layer': 'water', paint: { 'fill-color': c.water } },
+      { id: 'paths', type: 'line', source: 'omt', 'source-layer': 'transportation', minzoom: 15, filter: ['match', ['get', 'class'], ['path', 'track'], true, false], paint: { 'line-color': c.road, 'line-width': 1, 'line-dasharray': [2, 2] } },
+      { id: 'roads', type: 'line', source: 'omt', 'source-layer': 'transportation', filter: roadFilter, layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': ['match', ['get', 'class'], ['motorway', 'trunk', 'primary'], c.major, c.road], 'line-width': W([2, 26], [1.5, 20], [.6, 12]) } },
+      { id: 'bld2d', type: 'fill', source: 'omt', 'source-layer': 'building', minzoom: 14, paint: { 'fill-color': c.bld, 'fill-opacity': .9 } },
+      { id: 'bld3d', type: 'fill-extrusion', source: 'omt', 'source-layer': 'building', minzoom: 14,
+        paint: { 'fill-extrusion-color': c.bld, 'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 8], 'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0], 'fill-extrusion-opacity': .92 } },
+      { id: 'route-glow', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#2EF2D0', 'line-width': 18, 'line-opacity': .3 } },
+      { id: 'route', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#2EF2D0', 'line-width': 7 } },
+      { id: 'zone-fill', type: 'fill', source: 'zone', paint: { 'fill-color': '#C04BD9', 'fill-opacity': .22 } },
+      { id: 'zone-line', type: 'line', source: 'zone', paint: { 'line-color': '#C04BD9', 'line-width': 3 } },
+      { id: 'road-names', type: 'symbol', source: 'omt', 'source-layer': 'transportation_name', minzoom: 14,
+        layout: { 'symbol-placement': 'line', 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': 12 },
+        paint: { 'text-color': c.label, 'text-halo-color': c.halo, 'text-halo-width': 1.5 } },
+      { id: 'places', type: 'symbol', source: 'omt', 'source-layer': 'place', filter: ['match', ['get', 'class'], ['city', 'town', 'village', 'suburb', 'neighbourhood'], true, false],
+        layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-size': 13, 'text-transform': 'uppercase', 'text-letter-spacing': .08 },
+        paint: { 'text-color': c.label, 'text-halo-color': c.halo, 'text-halo-width': 2 } }
+    ].map(l => (l.source === 'route' || l.source === 'zone') ? l : l)
+  };
+}
+const EMPTY = { type: 'FeatureCollection', features: [] };
+function newMap(el, opts = {}) {
+  const st = mapStyle(currentTheme());
+  st.sources.route = { type: 'geojson', data: EMPTY };
+  st.sources.zone = { type: 'geojson', data: EMPTY };
+  const m = new maplibregl.Map({ container: el, style: st, center: opts.center || [2.3522, 48.8566], zoom: opts.zoom || 16, pitch: opts.pitch || 0,
+    attributionControl: opts.attribution === false ? false : { compact: true, customAttribution: '© OpenStreetMap · OpenFreeMap' },
+    interactive: opts.interactive !== false, dragRotate: false, pitchWithRotate: false, maxPitch: 70 });
+  m.touchZoomRotate?.disableRotation?.();
+  m.once('style.load', () => { m._ready = true; set3D(m, is3D()); themeMap(m); (m._onReady || []).forEach(f => f()); });
+  return m;
+}
+const whenReady = (m, f) => m._ready ? f() : (m._onReady = [...(m._onReady || []), f]);
+function themeMap(m) {
+  if (!m || !m._ready) return;
+  const c = MAPCOL[currentTheme()] || MAPCOL.sunset, css = k => getComputedStyle(document.documentElement).getPropertyValue('--' + k).trim();
+  const P = (id, k, v) => { try { m.setPaintProperty(id, k, v); } catch {} };
+  P('bg', 'background-color', c.land); P('park', 'fill-color', c.park); P('green', 'fill-color', c.park); P('water', 'fill-color', c.water);
+  P('paths', 'line-color', c.road); P('roads', 'line-color', ['match', ['get', 'class'], ['motorway', 'trunk', 'primary'], c.major, c.road]);
+  P('bld2d', 'fill-color', c.bld); P('bld3d', 'fill-extrusion-color', c.bld);
+  for (const id of ['road-names', 'places']) { P(id, 'text-color', c.label); P(id, 'text-halo-color', c.halo); }
+  P('route', 'line-color', css('route')); P('route-glow', 'line-color', css('route'));
+}
+function set3D(m, on) {
+  if (!m || !m._ready) return;
+  try { m.setLayoutProperty('bld3d', 'visibility', on ? 'visible' : 'none'); m.setLayoutProperty('bld2d', 'visibility', on ? 'none' : 'visible'); } catch {}
+}
+function circleGeo(lat, lng, r, col) {
+  const pts = [], k = 1 / (111320 * Math.cos(lat * Math.PI / 180));
+  for (let i = 0; i <= 64; i++) { const a = i / 64 * 2 * Math.PI; pts.push([lng + Math.sin(a) * r * k, lat + Math.cos(a) * r / 110540]); }
+  return { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [pts] } }] };
+}
+function setZone(m, lat, lng, r, color) {
+  whenReady(m, () => { m.getSource('zone').setData(lat == null ? EMPTY : circleGeo(lat, lng, r)); if (color) { m.setPaintProperty('zone-fill', 'fill-color', color); m.setPaintProperty('zone-line', 'line-color', color); } });
+}
+function setRouteLine(m, coords) {
+  whenReady(m, () => m.getSource('route').setData(coords ? { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: coords } } : EMPTY));
+}
+const htmlMarker = (html, ll, anchor = 'center') => { const el = document.createElement('div'); el.innerHTML = html; return new maplibregl.Marker({ element: el, anchor }).setLngLat(ll); };
+
+const currentTheme = () => S.theme;
+const is3D = () => S.view3d !== false;
+const rmap = newMap('rmap', { interactive: false, attribution: false, zoom: 16, pitch: is3D() ? 55 : 0 });
 let fmap = null;
-const layers = { r: { poi: L.layerGroup().addTo(rmap), route: L.layerGroup().addTo(rmap) }, f: null };
+const marks = { r: [], f: [], rdest: null, fdest: null, fme: null };
 
 function drawPOIs() {
   const vis = pois.filter(p => isOn(p.cat));
-  layers.r.poi.clearLayers();
-  vis.forEach(p => L.marker([p.lat, p.lng], { interactive: false, icon: L.divIcon({ className: '', iconSize: [22, 22], iconAnchor: [11, 11], html: blipHTML(p.cat, p.cat === 'monument' ? 26 : 22, captured(p)) }) }).addTo(layers.r.poi));
+  marks.r.forEach(m => m.remove());
+  marks.r = vis.map(p => htmlMarker(blipHTML(p.cat, p.cat === 'monument' ? 26 : 22, captured(p)), [p.lng, p.lat]).addTo(rmap));
   if (!fmap) return;
-  layers.f.poi.clearLayers();
-  vis.forEach(p => L.marker([p.lat, p.lng], { icon: L.divIcon({ className: '', iconSize: [30, 30], iconAnchor: [15, 15], html: blipHTML(p.cat, p.cat === 'monument' ? 36 : 30, captured(p)) }) })
-    .on('click', () => showCard(p)).addTo(layers.f.poi));
+  marks.f.forEach(m => m.remove());
+  marks.f = vis.map(p => { const m = htmlMarker(blipHTML(p.cat, p.cat === 'monument' ? 36 : 30, captured(p)), [p.lng, p.lat]).addTo(fmap);
+    m.getElement().addEventListener('click', e => { e.stopPropagation(); showCard(p); }); m.getElement().style.cursor = 'pointer'; return m; });
 }
 function drawRoute() {
-  for (const g of [layers.r.route, layers.f?.route]) {
-    if (!g) continue; g.clearLayers();
-    if (route) {
-      const ll = route.coords.map(c => [c[1], c[0]]), col = css('route');
-      L.polyline(ll, { color: col, weight: 16, opacity: .3, interactive: false }).addTo(g);
-      L.polyline(ll, { color: col, weight: 6, opacity: 1, interactive: false }).addTo(g);
-    }
-    if (dest) L.marker([dest.lat, dest.lng], { interactive: false, icon: L.divIcon({ className: '', iconSize: [26, 26], iconAnchor: [13, 13], html: '<div class="dest"></div>' }) }).addTo(g);
+  for (const [m, k] of [[rmap, 'rdest'], [fmap, 'fdest']]) {
+    if (!m) continue;
+    setRouteLine(m, route ? route.coords : null); themeMap(m);
+    marks[k]?.remove(); marks[k] = dest ? htmlMarker('<div class="dest"></div>', [dest.lng, dest.lat]).addTo(m) : null;
   }
   $('stopRoute').style.display = route ? '' : 'none';
   $('goBtn').style.display = route ? '' : 'none';
@@ -530,23 +605,23 @@ $('openBook').onclick = () => {
 function openFull() {
   $('full').classList.add('on');
   if (!fmap) {
-    fmap = L.map('fmap', { zoomControl: false }).setView(pos ? [pos.latitude, pos.longitude] : rmap.getCenter(), 15);
-    L.tileLayer(TILE, { maxZoom: 19, attribution: ATTR }).addTo(fmap);
-    layers.f = { poi: L.layerGroup().addTo(fmap), route: L.layerGroup().addTo(fmap), me: L.layerGroup().addTo(fmap) };
+    const c = pos ? [pos.longitude, pos.latitude] : rmap.getCenter().toArray();
+    fmap = newMap('fmap', { center: c, zoom: 15.5, pitch: is3D() ? 50 : 0 });
     fmap.on('click', () => { $('card').style.display = 'none'; $('results').style.display = 'none'; });
   }
-  setTimeout(() => { fmap.invalidateSize(); if (pos) fmap.setView([pos.latitude, pos.longitude], fmap.getZoom()); }, 30);
+  setTimeout(() => { fmap.resize(); if (pos) fmap.jumpTo({ center: [pos.longitude, pos.latitude] }); }, 30);
   renderChips(); drawPOIs(); drawRoute(); drawMeFull();
 }
 function drawMeFull() {
-  if (!fmap || !pos) return; layers.f.me.clearLayers();
-  L.marker([pos.latitude, pos.longitude], { interactive: false, zIndexOffset: 1000, icon: L.divIcon({ className: '', iconSize: [28, 34], iconAnchor: [14, 17],
-    html: `<svg width="28" height="34" viewBox="0 0 26 32" style="transform:rotate(${heading}deg)"><path d="M13 1L25 31 13 23 1 31z" fill="#fff" style="stroke:var(--accent)" stroke-width="2.6" stroke-linejoin="round"/></svg>` }) }).addTo(layers.f.me);
+  if (!fmap || !pos) return;
+  const html = `<svg width="28" height="34" viewBox="0 0 26 32" style="transform:rotate(${heading - fmap.getBearing()}deg)"><path d="M13 1L25 31 13 23 1 31z" fill="#fff" style="stroke:var(--accent)" stroke-width="2.6" stroke-linejoin="round"/></svg>`;
+  if (!marks.fme) marks.fme = htmlMarker(html, [pos.longitude, pos.latitude]).addTo(fmap);
+  else { marks.fme.setLngLat([pos.longitude, pos.latitude]); marks.fme.getElement().innerHTML = html; }
 }
 $('openMap').onclick = openFull;
 $('closeMap').onclick = () => $('full').classList.remove('on');
 $('goBtn').onclick = () => $('full').classList.remove('on');
-$('meBtn').onclick = () => pos && fmap.setView([pos.latitude, pos.longitude], 16);
+$('meBtn').onclick = () => pos && fmap.easeTo({ center: [pos.longitude, pos.latitude], zoom: 16 });
 $('here').onclick = () => { const c = fmap.getCenter(); loadPOIs(c.lat, c.lng, true); };
 function renderChips() {
   $('chips').innerHTML = CATS.map(c => `<button class="chip${isOn(c[0]) ? '' : ' off'}" style="border-color:${isOn(c[0]) ? c[2] : 'transparent'}" data-c="${c[0]}"><span class="blip" style="width:22px;height:22px;background:${c[2]}">${glyph(c[0], 12)}</span>${c[1]}</button>`).join('');
@@ -565,7 +640,7 @@ function showCard(p) {
 function setDest(d) {
   dest = d; route = null; $('card').style.display = 'none'; $('results').style.display = 'none';
   if (!pos) { toast('Position introuvable pour le moment.'); return; }
-  calcRoute().then(() => { if (route && fmap) fmap.fitBounds(L.latLngBounds(route.coords.map(c => [c[1], c[0]])), { padding: [60, 60] }); });
+  calcRoute().then(() => { if (route && fmap) { const b = new maplibregl.LngLatBounds(route.coords[0], route.coords[0]); route.coords.forEach(c => b.extend(c)); fmap.fitBounds(b, { padding: 70, pitch: is3D() ? 50 : 0 }); } });
 }
 let searchT = null;
 $('q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); search(); $('q').blur(); } });
@@ -590,6 +665,14 @@ function renderSet() {
   $('themes').innerHTML = Object.entries(THEMES).map(([id, t]) => `<button class="theme${id === S.theme ? ' sel' : ''}" data-t="${id}"><div class="swatch" style="background:${t.sky}"></div><div style="font-weight:800;font-size:14px">${t.name}</div><div class="muted">${id === S.theme ? 'Activé' : 'Gratuit pendant la bêta'}</div></button>`).join('');
   $('themes').querySelectorAll('[data-t]').forEach(b => b.onclick = () => { applyTheme(b.dataset.t); renderSet(); });
 }
+function toggle3D() {
+  S.view3d = !is3D(); saveS();
+  for (const b of ['r3d', 'f3d']) $(b).textContent = is3D() ? '3D' : '2D';
+  set3D(rmap, is3D()); set3D(fmap, is3D()); radarCam();
+  if (fmap) fmap.easeTo({ pitch: is3D() ? 50 : 0, duration: 600 });
+}
+$('r3d').onclick = toggle3D; $('f3d').onclick = toggle3D;
+for (const b of ['r3d', 'f3d']) $(b).textContent = is3D() ? '3D' : '2D';
 $('openSet').onclick = () => { renderSet(); $('ovSet').classList.add('on'); };
 
 // ================= Boucle GPS =================
@@ -598,8 +681,7 @@ function onPos(p) {
   const kmh = Math.max(0, (pos.speed || 0) * 3.6);
   heading = pos.speed > 2 && pos.heading != null && !isNaN(pos.heading) ? pos.heading : compass;
   $('spd').textContent = Math.round(kmh);
-  rmap.setView([pos.latitude, pos.longitude], kmh < 30 ? 17 : kmh < 70 ? 16 : 15, { animate: true });
-  rotate();
+  radarCam(kmh);
   loadPOIs(pos.latitude, pos.longitude); loadRoad(pos.latitude, pos.longitude); reverseGeo(pos.latitude, pos.longitude);
   // limitation
   const l = nearestLimit(pos.latitude, pos.longitude), over = l && kmh > l + 5;
@@ -615,8 +697,16 @@ function onPos(p) {
   if (route) { if (offRoute() && Date.now() - lastRoute > 8000) calcRoute(); else if (Date.now() - lastRoute > 60000) calcRoute(); }
   updateNav(); checkMonument(); drawMeFull();
 }
+let lastKmh = 0;
+function radarCam(kmh = lastKmh) {
+  lastKmh = kmh; if (!pos) { rotate(); return; }
+  const h = $('rmap').clientHeight, d3 = is3D();
+  rmap.easeTo({ center: [pos.longitude, pos.latitude], zoom: (kmh < 30 ? 17.2 : kmh < 70 ? 16.3 : 15.4) - (d3 ? .3 : 0), bearing: heading, pitch: d3 ? 58 : 0,
+    padding: { top: d3 ? h * .32 : 0, bottom: 0, left: 0, right: 0 }, duration: 600 });
+  $('me').style.top = d3 ? '66%' : '50%';
+  rotate();
+}
 function rotate() {
-  $('rmapRot').style.transform = `rotate(${-heading}deg)`;
   $('north').style.transform = `rotate(${-heading}deg)`;
   $('north').firstElementChild.style.transform = `translateX(-50%) rotate(${heading}deg)`;
 }
@@ -624,7 +714,7 @@ function onOrient(e) {
   let h = e.webkitCompassHeading;
   if (h == null && e.absolute && e.alpha != null) h = 360 - e.alpha;
   if (h == null) return;
-  compass = h; if (!pos || !(pos.speed > 2)) { heading = h; rotate(); }
+  compass = h; if (!pos || !(pos.speed > 2)) { if (Math.abs(adiff(h, heading)) > 3) { heading = h; radarCam(); } }
 }
 
 // ================= Démarrage =================
@@ -638,7 +728,7 @@ $('go').onclick = async () => {
   navigator.geolocation.watchPosition(onPos, e => { if (e.code === 1) toast('Autorise la localisation : Réglages > Confidentialité > Service de localisation > Sites Safari.'); }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
   keepAwake(); say(line('hello'));
   $('start').style.display = 'none';
-  setTimeout(() => rmap.invalidateSize(), 50);
+  setTimeout(() => { rmap.resize(); radarCam(); }, 50);
 };
 applyTheme(S.theme); $('pts').textContent = points(); updateNav();
 }
