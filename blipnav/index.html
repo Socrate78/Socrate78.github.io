@@ -103,6 +103,19 @@ body.camOn #hud::before{content:'';position:fixed;inset:0;background:linear-grad
 body.inCall #pip.has{display:flex}
 #pip video{width:96px;height:128px;object-fit:cover;border-radius:14px;border:2px solid var(--route);background:#000;box-shadow:0 6px 18px rgba(0,0,0,.45)}
 #pip video.self{width:72px;height:96px;border-color:#fff;transform:scaleX(-1)}
+#notifs{position:fixed;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 8px);z-index:1100;display:flex;flex-direction:column;gap:8px;pointer-events:none}
+.nt{display:flex;gap:10px;align-items:center;background:rgba(24,16,40,.94);border:1px solid rgba(255,255,255,.12);border-left:5px solid var(--c,#2EF2D0);border-radius:18px;padding:10px 12px;color:#fff;box-shadow:0 10px 28px rgba(0,0,0,.45);transform:translateY(-130%);transition:transform .35s cubic-bezier(.2,1.3,.4,1),opacity .3s;pointer-events:auto}
+.nt.in{transform:none}.nt.out{opacity:0;transform:translateY(-40%)}
+.nt .ic{width:38px;height:38px;border-radius:11px;background:var(--c,#2EF2D0);display:flex;align-items:center;justify-content:center;font-size:20px;flex:none}
+.nt b{display:block;font:400 13px Bungee,system-ui;letter-spacing:.02em}.nt span{font:600 13px Inter,system-ui;opacity:.9}
+#scanFx{position:fixed;inset:0;z-index:850;display:none;pointer-events:none}
+#scanFx.on{display:block}
+#scanFx .br{position:absolute;left:12%;right:12%;top:26%;bottom:34%;border:3px solid transparent;
+  background:linear-gradient(var(--route),var(--route)) top left/36px 4px no-repeat,linear-gradient(var(--route),var(--route)) top left/4px 36px no-repeat,linear-gradient(var(--route),var(--route)) top right/36px 4px no-repeat,linear-gradient(var(--route),var(--route)) top right/4px 36px no-repeat,linear-gradient(var(--route),var(--route)) bottom left/36px 4px no-repeat,linear-gradient(var(--route),var(--route)) bottom left/4px 36px no-repeat,linear-gradient(var(--route),var(--route)) bottom right/36px 4px no-repeat,linear-gradient(var(--route),var(--route)) bottom right/4px 36px no-repeat}
+#scanFx .ln{position:absolute;left:12%;right:12%;height:3px;background:var(--route);box-shadow:0 0 18px var(--route);animation:scanln 1.1s ease-in-out infinite alternate;top:26%}
+@keyframes scanln{to{top:66%}}
+#scanFx .tx{position:absolute;left:0;right:0;top:calc(26% - 40px);text-align:center;font:400 16px Bungee,system-ui;color:#fff;text-shadow:0 2px 8px #000}
+.statbar{height:10px;border-radius:5px;background:rgba(255,255,255,.12);overflow:hidden}.statbar i{display:block;height:100%;background:linear-gradient(90deg,var(--route),var(--warm))}
 #camBar{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 168px);transform:translateX(-50%);z-index:800;display:none;flex-direction:row;gap:12px;align-items:center}
 body.camOn #camBar{display:flex}
 #camBar button{width:54px;height:54px;border-radius:50%;border:3px solid #fff;background:rgba(18,12,32,.6);color:#fff;font:800 11px Inter,system-ui;display:flex;align-items:center;justify-content:center;flex-direction:column}
@@ -218,7 +231,7 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
     </div>
     <div class="pn res" id="results" style="display:none"></div>
     <div class="favs" id="mapFavs"></div>
-    <div class="row" style="align-items:flex-start"><button class="chip" id="openMeets" style="flex:none;border-color:#B14BFF"><span class="blip" style="width:22px;height:22px;background:#B14BFF"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M5 21V4h12l-2 4 2 4H5"/></svg></span>Rassemblements</button><div class="chips" id="chips" style="flex:1;min-width:0"></div><button class="v3d" id="f3d" style="position:static;flex:none" aria-label="Basculer 3D ou 2D">3D</button></div>
+    <div class="row" style="align-items:flex-start"><button class="chip" id="openMeets" style="flex:none;border-color:#B14BFF"><span class="blip" style="width:22px;height:22px;background:#B14BFF"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M5 21V4h12l-2 4 2 4H5"/></svg></span>Rassemblements</button><div class="chips" id="chips" style="flex:1;min-width:0"></div><button class="chip" id="openCams" style="flex:none;border-color:#2F7BFF">📹 Webcams</button><button class="v3d" id="f3d" style="position:static;flex:none" aria-label="Basculer 3D ou 2D">3D</button></div>
   </div>
   <div class="pn" id="zoomHint" style="display:none;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:600;text-align:center;font-weight:700">Zoome pour voir les lieux</div>
   <button id="toRadar" aria-label="Revenir à la mini-carte ronde" style="position:absolute;right:14px;bottom:calc(env(safe-area-inset-bottom) + 92px);z-index:650;width:74px;height:74px;border-radius:50%;border:0;padding:5px;background:conic-gradient(var(--warm),var(--accent),var(--third),var(--route),var(--warm));box-shadow:0 6px 20px rgba(0,0,0,.45)"><span style="display:flex;width:100%;height:100%;border-radius:50%;background:#1b1535;align-items:center;justify-content:center;flex-direction:column;gap:2px;color:#fff;font:400 10px Bungee,system-ui" id="toRadarIn">RADAR</span></button>
@@ -391,7 +404,26 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
 <audio id="callAudio" autoplay playsinline></audio>
 <video id="camVid" playsinline muted autoplay></video>
 <div id="pip" aria-label="Vidéos de l’appel"></div>
-<div id="camBar"><button id="camRec" aria-label="Enregistrer"><span class="dot"></span></button><div id="camTimer">0:00</div><button id="camShot" aria-label="Photo">PHOTO</button><button id="camFlip" aria-label="Changer de caméra">⟲</button><button id="camClose" aria-label="Fermer la caméra">✕</button></div>
+<div id="notifs" aria-live="polite"></div>
+<div id="scanFx"><div class="tx">ANALYSE DU VÉHICULE…</div><div class="br"></div><div class="ln"></div></div>
+<div id="camBar"><button id="camRec" aria-label="Enregistrer"><span class="dot"></span></button><div id="camTimer">0:00</div><button id="camScan" aria-label="Scanner un véhicule" style="border-color:var(--route)">SCAN</button><button id="camShot" aria-label="Photo">PHOTO</button><button id="camFlip" aria-label="Changer de caméra">⟲</button><button id="camClose" aria-label="Fermer la caméra">✕</button></div>
+<div class="overlay" id="ovScan"><div class="sheet pn" style="align-items:stretch">
+  <div style="position:relative"><img id="scImg" alt="Véhicule scanné" style="width:100%;border-radius:16px;display:block;max-height:240px;object-fit:cover"><div id="scRar" class="d" style="position:absolute;left:10px;top:10px;padding:4px 10px;border-radius:10px;font-size:13px"></div></div>
+  <div class="d" id="scName" style="font-size:26px;text-align:center"></div>
+  <div class="muted" id="scSub" style="text-align:center"></div>
+  <div id="scStats" style="display:flex;flex-direction:column;gap:8px"></div>
+  <div class="muted" style="text-align:center">Le scan reconnaît le type de véhicule, jamais la plaque ni le propriétaire. Tout reste sur ton téléphone.</div>
+  <div class="row"><button class="btn ghost" id="scCol" style="color:#fff">MA COLLECTION</button><button class="btn" id="scAgain">RESCANNER</button></div>
+  <button class="btn ghost" data-close="ovScan" style="color:#fff">FERMER</button>
+</div></div>
+<div class="overlay" id="ovSpots"><div class="sheet pn"><div class="d" style="font-size:22px;text-align:center">Collection de spots</div><div id="spList" style="display:flex;flex-direction:column;gap:8px"></div><button class="btn ghost" data-close="ovSpots" style="color:#fff">FERMER</button></div></div>
+<div class="overlay" id="ovCams"><div class="sheet pn">
+  <div class="d" style="font-size:22px;text-align:center">Webcams en direct</div>
+  <div class="muted" style="text-align:center" id="wcWhere"></div>
+  <div id="wcList" style="display:flex;flex-direction:column;gap:8px"></div>
+  <div class="muted">Webcams publiques, installées pour être regardées par tous (offices de tourisme, plages, monuments…). BlipNav n'affiche jamais de caméras privées.</div>
+  <button class="btn ghost" data-close="ovCams" style="color:#fff">FERMER</button>
+</div></div>
 <div class="overlay" id="ovClip"><div class="sheet" style="align-items:center;text-align:center">
   <div class="d" style="font-size:22px">Ton clip</div>
   <video id="clipVid" playsinline controls loop style="width:min(100%,320px);border-radius:18px;background:#000;display:none"></video>
@@ -1189,7 +1221,8 @@ const BADGES = [
   ['42', 'Marathon (42 km)', () => PRO.km >= 42], ['100', 'Globe-trotteur', () => PRO.km >= 100], ['1K', 'Légende de la route', () => PRO.km >= 1000],
   ['NUIT', 'Noctambule', () => PRO.night], ['5H', 'Lève-tôt', () => PRO.early], ['MAP', 'Explorateur (50 zones)', () => (PRO.cells || []).length >= 50], ['DÉFI', 'Défi du jour réussi', () => (PRO.bonus || 0) >= 150]
 ];
-function refreshLevel() { const l = lvlOf(xp()); $('lvlChip').textContent = 'NIV ' + l; return l; }
+var lastLvl = null;
+function refreshLevel() { const l = lvlOf(xp()); $('lvlChip').textContent = 'NIV ' + l; if (lastLvl && l > lastLvl && typeof notif === 'function') { notif('⭐', `Niveau ${l} !`, 'Nouvelles voitures et couleurs à débloquer au garage.', '#FFB347'); say(S.lang === 'en' ? `Level ${l}!` : `Niveau ${l} !`); } lastLvl = l; return l; }
 let lastFix = null, trip = { start: Date.now(), km: 0, track: [], mons: 0 };
 function trackMove() {
   if (!pos || pos.accuracy > 35) return;
@@ -1264,7 +1297,7 @@ function checkDaily() {
   const cat = DAILY[d.i][0];
   if (pois.some(p => p.cat === cat && dist(pos.latitude, pos.longitude, p.lat, p.lng) < 60)) {
     d.done = true; PRO.bonus = (PRO.bonus || 0) + 150; savePro(); refreshLevel();
-    toast('DÉFI DU JOUR RÉUSSI ! +150 XP'); navigator.vibrate?.([100, 50, 100, 50, 200]);
+    notif('🏆', 'Défi du jour réussi', '+150 XP', '#FFB347');
     say(S.guide === 'maya' ? (S.lang === 'en' ? 'Daily challenge done… I knew you could.' : 'Défi du jour réussi… je savais que tu y arriverais.') : (S.lang === 'en' ? 'Daily challenge done. Clean.' : 'Défi du jour validé. Propre.'));
   }
 }
@@ -1542,7 +1575,7 @@ Live.on(async (topic, m) => {
   if (/^(fr-pos|gconvoy|gpos|gwhere|grdv|fr-honk|cp-)/.test(d.t)) return onExtra(id, m.fk, d);
   if (/^(fr-|crew-|g)/.test(d.t)) return onSocial(id, m.fk, d);
   if (!c) return;
-  if (d.t === 'acc') { if (c.st !== 'out') return; Object.assign(c, playerBits(d), { st: 'open' }); saveConvs(); if (c.viaCode && d.fr) { friends[id] = { ...playerBits(d), k: m.fk }; saveFriends(); liveTick(); toast(`${c.n} est maintenant ton ami !`); } else toast(`${c.n} a accepté de discuter !`); if (chatWith === id) renderChat(); renderChatBadge(); return; }
+  if (d.t === 'acc') { if (c.st !== 'out') return; Object.assign(c, playerBits(d), { st: 'open' }); saveConvs(); if (c.viaCode && d.fr) { friends[id] = { ...playerBits(d), k: m.fk }; saveFriends(); liveTick(); notif('🤝', 'Nouvel ami', `${c.n} est maintenant ton ami`, '#3DDC84'); } else toast(`${c.n} a accepté de discuter !`); if (chatWith === id) renderChat(); renderChatBadge(); return; }
   if (d.t === 'dec') { c.st = 'no'; saveConvs(); toast(`${c.n} a refusé la demande.`); if (chatWith === id) renderChat(); return; }
   if (c.st !== 'open') return;
   if (d.t === 'msg' && typeof d.text === 'string') addMsg(id, { me: false, text: d.text.slice(0, 500), ts: Date.now() });
@@ -1718,7 +1751,8 @@ let pendingFriend = {}, crewOpen = null;
 
 // Présence des amis (sans position) : « en ligne » quand l'appli est ouverte
 setInterval(() => { if (Object.keys(friends).length && Live.connected) Live.pub('p/' + Live.id, { on: 1, t: Date.now() }); }, 30000);
-Live.on((topic, d) => { if (!topic.startsWith('p/')) return; const id = topic.slice(2); if (friends[id]) { friends[id].seen = Date.now(); if ($('ovChats').classList.contains('on')) renderSocial(); } });
+const bootT = Date.now();
+Live.on((topic, d) => { if (!topic.startsWith('p/')) return; const id = topic.slice(2); if (friends[id]) { if (!online(id) && Date.now() - bootT > 15000 && Date.now() - (+d.t || 0) < 60000) notif('🟢', `${friends[id].n} est en ligne`, 'Touche Messages pour lui écrire.', '#3DDC84'); friends[id].seen = Date.now(); if ($('ovChats').classList.contains('on')) renderSocial(); } });
 
 function ask(car, title, txt, buttons) {
   $('akCar').innerHTML = car ? Cars.carSVG(car.car || 'compact', car.col || 'coral', 80) : ''; $('akTitle').textContent = title; $('akTxt').textContent = txt;
@@ -1953,7 +1987,7 @@ function onEvent(topic, d) {
   const id = topic.split('/')[2];
   if (d.__deleted || !EVT[d.type] || !isFinite(+d.lat) || +d.exp < Date.now()) { const e = events.get(id); if (e) { e.mr?.remove(); e.mf?.remove(); events.delete(id); } if (!d.__deleted && +d.exp < Date.now()) Live.clear(topic); return; }
   d = { id, type: d.type, lat: +d.lat, lng: +d.lng, t: +d.t || Date.now(), exp: Math.min(+d.exp, Date.now() + 86400000), by: Live.clean(d.by, 16), h: +d.h || 0 };
-  let e = events.get(id); if (!e) { e = { down: new Set() }; events.set(id, e); }
+  let e = events.get(id); if (!e) { e = { down: new Set() }; events.set(id, e); if (d.type === 'spot' && pos && !String(id).startsWith(Live.id.slice(0, 6)) && dist(pos.latitude, pos.longitude, d.lat, d.lng) < 800) notif('🅿️', 'Place libérée près de toi', `à ~${fmtD(Math.round(dist(pos.latitude, pos.longitude, d.lat, d.lng) / 10) * 10)} · par ${d.by}`, '#3DDC84'); }
   e.d = d; e.topic = topic;
   const ll = [d.lng, d.lat];
   if (!e.mr) e.mr = htmlMarker(evHTML(d), ll).addTo(rmap); else e.mr.setLngLat(ll);
@@ -2000,7 +2034,7 @@ function onMeet(topic, d) {
   if (!isFinite(+d.lat) || !isFinite(+d.at) || +d.at + 6 * 3600000 < Date.now()) { drop(); if (!d.__deleted && +d.at + 6 * 3600000 < Date.now()) Live.clear(topic); return; }
   if (hiddenMeets.includes(id) || isBlocked(Live.clean(d.hostId, 16))) return drop();
   d = { id, title: Live.clean(d.title, 40) || 'Rassemblement', desc: Live.clean(d.desc, 200), at: +d.at, lat: +d.lat, lng: +d.lng, host: Live.clean(d.host, 16), hostId: Live.clean(d.hostId, 16), going: (Array.isArray(d.going) ? d.going : []).slice(0, 99).map(x => Live.clean(x, 16)) };
-  let m = meets.get(id); if (!m) { m = {}; meets.set(id, m); }
+  let m = meets.get(id); if (!m) { m = {}; meets.set(id, m); if (Date.now() - bootT > 15000 && d.hostId !== Live.id) notif('🏁', 'Nouveau rassemblement', `${d.title} · organisé par ${d.host}`, '#B14BFF'); }
   m.d = d; m.topic = topic;
   if (!m.mr) m.mr = htmlMarker(meetHTML(d), [d.lng, d.lat]).addTo(rmap);
   if (fmap) { if (!m.mf) { m.mf = htmlMarker(meetHTML(d), [d.lng, d.lat]).addTo(fmap); m.mf.getElement().addEventListener('click', e => { e.stopPropagation(); showMeet(id); }); } }
@@ -2186,6 +2220,70 @@ Live.on((topic, d) => {
   if (key === rvOpen) renderReviews();
 });
 
+// ================= Scanner de véhicules (carspotting) =================
+// Reconnaissance du TYPE de véhicule sur le téléphone (MobileNet). Pas de lecture de plaque, rien n'est envoyé.
+const SPOT = {
+  'sports car': ['Sportive', 'Épique', [92, 88, 85]], 'racer': ['Voiture de course', 'Légendaire', [99, 97, 90]], 'convertible': ['Cabriolet', 'Rare', [78, 70, 95]],
+  'limousine': ['Limousine', 'Légendaire', [60, 45, 99]], 'Model T': ['Ancêtre', 'Légendaire', [20, 15, 97]], 'jeep': ['4x4', 'Rare', [65, 60, 80]],
+  'pickup': ['Pick-up', 'Rare', [62, 58, 76]], 'beach wagon': ['Break', 'Commun', [60, 55, 50]], 'minivan': ['Monospace', 'Commun', [52, 45, 38]],
+  'cab': ['Taxi', 'Commun', [58, 52, 55]], 'police van': ['Fourgon de police', 'Rare', [64, 55, 70]], 'ambulance': ['Ambulance', 'Rare', [70, 60, 72]],
+  'fire engine': ['Camion de pompiers', 'Épique', [55, 40, 92]], 'tow truck': ['Dépanneuse', 'Rare', [50, 40, 74]], 'moving van': ['Utilitaire', 'Commun', [48, 40, 35]],
+  'trailer truck': ['Poids lourd', 'Commun', [45, 30, 60]], 'garbage truck': ['Camion-benne', 'Rare', [35, 25, 66]], 'school bus': ['Bus scolaire', 'Rare', [40, 30, 80]],
+  'minibus': ['Minibus', 'Commun', [45, 38, 45]], 'trolleybus': ['Trolleybus', 'Rare', [40, 32, 70]], 'streetcar': ['Tramway', 'Rare', [45, 35, 72]],
+  'recreational vehicle': ['Camping-car', 'Rare', [44, 34, 70]], 'go-kart': ['Kart', 'Épique', [70, 92, 88]], 'golfcart': ['Voiturette', 'Rare', [25, 30, 82]],
+  'moped': ['Mobylette', 'Commun', [35, 45, 70]], 'motor scooter': ['Scooter', 'Commun', [48, 55, 66]], 'snowmobile': ['Motoneige', 'Épique', [72, 80, 88]],
+  'mountain bike': ['VTT', 'Commun', [30, 50, 60]], 'tricycle': ['Tricycle', 'Rare', [10, 12, 90]], 'forklift': ['Chariot élévateur', 'Rare', [12, 15, 75]],
+  'tractor': ['Tracteur', 'Rare', [25, 20, 80]], 'car wheel': ['Jante', 'Commun', [50, 50, 70]], 'grille': ['Calandre', 'Commun', [50, 50, 72]],
+};
+const RARC = { 'Commun': ['#9AA3B5', 20], 'Rare': ['#2F7BFF', 40], 'Épique': ['#B04CFF', 70], 'Légendaire': ['#FFB347', 120] };
+let spots = store.get('bn.spots', []), mnet = null, mnetP = null;
+const loadScript = src => new Promise((ok, ko) => { const sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = ko; document.head.appendChild(sc); });
+async function getNet() {
+  if (mnet) return mnet;
+  mnetP = mnetP || (async () => {
+    if (!window.tf) await loadScript('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js');
+    if (!window.mobilenet) await loadScript('https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js');
+    mnet = await mobilenet.load({ version: 2, alpha: 1.0 }); return mnet;
+  })().catch(e => { mnetP = null; throw e; });
+  return mnetP;
+}
+function spotOf(preds) {
+  for (const p of preds) { const key = Object.keys(SPOT).find(k => p.className.split(',').map(x => x.trim()).includes(k) || p.className.startsWith(k)); if (key && p.probability > .08) return { key, p: p.probability }; }
+  return null;
+}
+async function scanVehicle() {
+  if (!cam.stream) return; if ($('scanFx').classList.contains('on')) return;
+  const v = $('camVid'), cv = document.createElement('canvas'), vw = v.videoWidth, vh = v.videoHeight; if (!vw) return;
+  const side = Math.min(vw, vh) * .8; cv.width = cv.height = 320; cv.getContext('2d').drawImage(v, (vw - side) / 2, (vh - side) / 2, side, side, 0, 0, 320, 320);
+  $('scanFx').classList.add('on'); FX.buzz(40);
+  const tStart = Date.now(); let res = null, err = false;
+  try { const net = await getNet(); res = spotOf(await net.classify(cv, 5)); } catch { err = true; }
+  await new Promise(r => setTimeout(r, Math.max(0, 1600 - (Date.now() - tStart))));
+  $('scanFx').classList.remove('on');
+  if (err) return notif('📡', 'Scanner indisponible', 'Vérifie ta connexion : le scanner se télécharge la 1re fois.', '#FF5F6D');
+  if (!res) return notif('🔍', 'Aucun véhicule', 'Vise bien une voiture, une moto ou un camion.', '#9AA3B5');
+  const [name, rar, base] = SPOT[res.key], [rc, xpv] = RARC[rar];
+  let h = 0; const d = cv.getContext('2d').getImageData(0, 0, 32, 32).data; for (let i = 0; i < d.length; i += 16) h = (h * 31 + d[i]) % 9973;
+  const st = base.map((b, i) => Math.max(5, Math.min(99, b + ((h >> i) % 11) - 5)));
+  const thumb = (() => { const t = document.createElement('canvas'); t.width = t.height = 160; t.getContext('2d').drawImage(cv, 0, 0, 160, 160); return t.toDataURL('image/jpeg', .7); })();
+  const first = !spots.some(x => x.key === res.key);
+  spots.unshift({ key: res.key, name, rar, st, t: Date.now(), img: thumb }); spots = spots.slice(0, 40); store.set('bn.spots', spots);
+  PRO.bonus = (PRO.bonus || 0) + xpv + (first ? 50 : 0); savePro(); refreshLevel();
+  $('scImg').src = cv.toDataURL('image/jpeg', .85); $('scName').textContent = name.toUpperCase(); $('scRar').textContent = rar.toUpperCase(); $('scRar').style.background = rc;
+  $('scSub').textContent = `Fiabilité ${Math.round(res.p * 100)} % · +${xpv + (first ? 50 : 0)} XP${first ? ' · NOUVEAU dans ta collection !' : ''}`;
+  $('scStats').innerHTML = [['Vitesse', st[0]], ['Accélération', st[1]], ['Style', st[2]]].map(([l, n]) => `<div><div style="display:flex;justify-content:space-between;font-weight:800"><span>${l}</span><span>${n}</span></div><div class="statbar"><i style="width:${n}%"></i></div></div>`).join('');
+  $('ovScan').classList.add('on'); FX.zone && FX.buzz([80, 60, 160]);
+  if (rar === 'Légendaire' || rar === 'Épique') say(S.lang === 'en' ? `Wow, a ${rar === 'Légendaire' ? 'legendary' : 'epic'} spot!` : `Waouh, un spot ${rar.toLowerCase()} !`);
+}
+function renderSpots() {
+  const by = {}; spots.forEach(x => { (by[x.key] = by[x.key] || { ...x, n: 0 }).n++; });
+  const total = Object.keys(SPOT).length, got = Object.keys(by).length;
+  $('spList').innerHTML = `<div class="muted" style="text-align:center">${got} / ${total} types découverts</div>` + (Object.values(by).map(x => `<div style="display:flex;gap:10px;align-items:center;background:rgba(255,255,255,.06);border-radius:14px;padding:8px"><img src="${x.img}" alt="" style="width:52px;height:52px;border-radius:10px;object-fit:cover"><div style="flex:1"><div style="font-weight:800">${esc(x.name)}</div><div class="muted">${x.n} spot${x.n > 1 ? 's' : ''}</div></div><div class="d" style="font-size:11px;padding:4px 8px;border-radius:8px;background:${RARC[x.rar][0]}">${x.rar.toUpperCase()}</div></div>`).join('') || '<div class="muted" style="text-align:center">Aucun spot. Ouvre la caméra et touche SCAN devant un véhicule.</div>');
+}
+$('camScan').onclick = scanVehicle;
+$('scAgain').onclick = () => { $('ovScan').classList.remove('on'); scanVehicle(); };
+$('scCol').onclick = () => { renderSpots(); $('ovScan').classList.remove('on'); $('ovSpots').classList.add('on'); };
+
 // ================= Sons et vibrations =================
 const FX = (() => {
   let ac = null, ringT = null;
@@ -2222,6 +2320,33 @@ const FX = (() => {
     stopRing() { clearInterval(ringT); ringT = null; },
   };
 })();
+
+// ================= Webcams publiques autour du point regardé =================
+$('openCams').onclick = async () => {
+  const c = fmap ? fmap.getCenter() : { lat: pos?.latitude || 48.85, lng: pos?.longitude || 2.35 }, z = Math.round(fmap?.getZoom() || 11);
+  let city = '';
+  try { const j = await getJSON(`https://photon.komoot.io/reverse?lat=${c.lat}&lon=${c.lng}&lang=fr`); const p = j.features?.[0]?.properties || {}; city = p.city || p.town || p.village || p.county || p.state || ''; } catch {}
+  $('wcWhere').textContent = city ? `Autour de ${city}` : 'Autour du centre de la carte';
+  const q = encodeURIComponent((city || '') + ' live cam');
+  const L = [
+    ['🌍', 'Carte des webcams (Windy)', 'Toutes les webcams autour de ce point, sur une carte', `https://www.windy.com/-Webcams/webcams?${c.lat.toFixed(3)},${c.lng.toFixed(3)},${Math.max(8, Math.min(13, z))}`],
+    ['▶️', `Directs YouTube${city ? ' · ' + city : ''}`, 'Rues, plages et places filmées en direct', `https://www.youtube.com/results?search_query=${q}&sp=EgJAAQ%253D%253D`],
+    ['🏙️', 'SkylineWebcams', 'Les plus belles vues d’Europe et du monde', `https://www.skylinewebcams.com/fr.html`],
+    ['🗽', 'EarthCam', 'Times Square, Rome, Dubaï…', 'https://www.earthcam.com/'],
+  ];
+  $('wcList').innerHTML = L.map(([i, t, d, u]) => `<a href="${u}" target="_blank" rel="noopener" style="display:flex;gap:10px;align-items:center;background:rgba(255,255,255,.06);border-radius:14px;padding:12px;color:#fff;text-decoration:none"><span style="font-size:24px">${i}</span><span style="flex:1"><b style="display:block">${esc(t)}</b><span class="muted">${esc(d)}</span></span><span>›</span></a>`).join('');
+  $('ovCams').classList.add('on');
+};
+
+// ================= Notifications courtes façon téléphone de jeu =================
+function notif(icon, title, text, color = 'var(--route)', sound = true) {
+  const box = $('notifs'); if (!box) return; const n = document.createElement('div'); n.className = 'nt'; n.style.setProperty('--c', color);
+  n.innerHTML = `<div class="ic">${icon}</div><div style="min-width:0"><b>${esc(title)}</b><span>${esc(text)}</span></div>`;
+  box.prepend(n); while (box.children.length > 3) box.lastChild.remove();
+  requestAnimationFrame(() => requestAnimationFrame(() => n.classList.add('in')));
+  if (sound) FX.msg(); n.onclick = () => n.remove();
+  setTimeout(() => { n.classList.add('out'); setTimeout(() => n.remove(), 350); }, 3800);
+}
 
 // ================= Caméra embarquée (dashcam) =================
 const cam = { stream: null, facing: 'environment', rec: null, t0: 0, tm: null, raf: null };
@@ -2295,7 +2420,7 @@ async function loadWx(force) {
   renderWx();
   // prévient si la pluie arrive dans l'heure
   const c = wx.current, p = wx.hourly?.precipitation_probability || [];
-  if (c.weather_code < 51 && (p[1] ?? 0) >= 60 && Date.now() - wxWarned > 3 * 3600000) { wxWarned = Date.now(); say(S.lang === 'en' ? 'Heads up, rain is coming within the hour.' : "Attention, la pluie arrive dans moins d'une heure."); toast('🌧️ Pluie prévue dans moins d’une heure'); }
+  if (c.weather_code < 51 && (p[1] ?? 0) >= 60 && Date.now() - wxWarned > 3 * 3600000) { wxWarned = Date.now(); say(S.lang === 'en' ? 'Heads up, rain is coming within the hour.' : "Attention, la pluie arrive dans moins d'une heure."); notif('🌧️', 'Pluie en approche', 'Prévue dans moins d’une heure', '#2F7BFF'); }
 }
 function wxIcon(code, day) { const [i] = WX(code); return day === 0 ? (WXNIGHT[i] || i) : i; }
 function renderWx() {
@@ -2320,7 +2445,7 @@ $('crConvoy').onclick = () => {
   if (!dest) return toast("Choisis d'abord une destination sur la carte, puis lance le convoi.");
   convoy = { cid: cr.id, lead: Live.id, dest: { ...dest } };
   for (const [mid] of crewOthers(cr)) send(mid, { t: 'gconvoy', cid: cr.id, dest: { name: dest.name.slice(0, 40), lat: dest.lat, lng: dest.lng } });
-  toast('Convoi lancé : ton crew reçoit ta destination.'); renderCrew();
+  notif('🚗', 'Convoi lancé', 'Ton crew reçoit ta destination', 'var(--route)'); renderCrew();
 };
 function stopConvoy(notify) {
   if (!convoy) return; const cr = crews[convoy.cid];
@@ -2388,7 +2513,7 @@ $('carFree').onclick = () => {
   const now = Date.now(), id = Live.id.slice(0, 6) + now.toString(36);
   Live.pub(`ev/${ecell(pos.latitude, pos.longitude)}/${id}`, { id, type: 'spot', lat: +pos.latitude.toFixed(5), lng: +pos.longitude.toFixed(5), t: now, exp: now + 3 * 60000, by: PRO.name }, true);
   PRO.bonus = (PRO.bonus || 0) + 15; savePro(); refreshLevel(); S.car = null; saveS(); drawCar();
-  $('ovCar').classList.remove('on'); toast('Place partagée pendant 3 minutes. +15 XP');
+  $('ovCar').classList.remove('on'); notif('🅿️', 'Place partagée', 'Visible 3 minutes · +15 XP', '#3DDC84');
 };
 
 // ================= 4. Messages lus à l'arrêt =================
@@ -2539,12 +2664,12 @@ async function onExtra(id, fk, d) {
       return ask(null, 'Point de RDV trouvé', `${Live.clean(d.dest.name, 40)}`, [['Y ALLER', () => setDest({ name: Live.clean(d.dest.name, 40), lat: +d.dest.lat, lng: +d.dest.lng })], ['PLUS TARD', () => {}, 'ghost']]);
     case 'fr-honk': {
       const ok = friends[id]?.k === fk || Object.keys(crews).some(memberOf); if (!ok) return;
-      playHorn(); honkBubble(id); notify(`${friends[id]?.n || 'Un membre du crew'} te klaxonne amicalement !`, `${friends[id]?.n || 'Un ami'} te fait un petit coucou`); return;
+      playHorn(); honkBubble(id); if (!driving()) notif('📯', `${friends[id]?.n || 'Ton crew'} te klaxonne`, 'Tût tût !', '#FFC46B', false); else notify(`${friends[id]?.n || 'Un membre du crew'} te klaxonne amicalement !`, `${friends[id]?.n || 'Un ami'} te fait un petit coucou`); return;
     }
     case 'cp-hello':
       if (!S.visible && false) return;
       return ask(null, 'Copilote', `${Live.clean(d.n, 16)} veut être ton copilote (choisir la destination, faire les signalements).`, [['ACCEPTER', () => { copilot = { id, k: fk, n: Live.clean(d.n, 16) }; send(id, { t: 'cp-ok', n: PRO.name }); toast(`${copilot.n} est ton copilote.`); copilotTick(); }], ['REFUSER', () => {}, 'ghost']]);
-    case 'cp-ok': if (piloting?.id === id && piloting.k === fk) { piloting.ok = true; piloting.n = Live.clean(d.n, 16); $('cpTitle').textContent = `Copilote de ${piloting.n}`; toast(`Tu es le copilote de ${piloting.n} !`); } return;
+    case 'cp-ok': if (piloting?.id === id && piloting.k === fk) { piloting.ok = true; piloting.n = Live.clean(d.n, 16); $('cpTitle').textContent = `Copilote de ${piloting.n}`; notif('🧭', 'Copilote', `Tu guides ${piloting.n}`, 'var(--route)'); } return;
     case 'cp-pos': {
       if (!piloting?.ok || piloting.id !== id || !isFinite(+d.lat)) return;
       const html = `<div class="other">${Cars.carSVG('compact', 'lagoon', 40, (+d.h || 0) - (fmap?.getBearing() || 0))}<span>${esc(piloting.n)} · ${Math.max(0, +d.kmh || 0)} km/h</span></div>`;
