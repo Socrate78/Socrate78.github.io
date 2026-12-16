@@ -219,7 +219,8 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
   </div>
   <button class="btn warm" id="openGarage">MON GARAGE · PASS DE SAISON</button>
   <div class="pn" id="daily"></div>
-  <div class="row"><button class="btn" id="shareTrip">PARTAGER MON TRAJET</button></div>
+  <div class="pn row" id="ecoBox" style="gap:12px"></div>
+  <div class="row"><button class="btn" id="shareTrip">IMAGE DU TRAJET</button><button class="btn warm" id="replayTrip">REPLAY VIDÉO</button></div>
   <b>Badges</b>
   <div id="badges" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px"></div>
   <b>Classement entre potes</b>
@@ -262,6 +263,11 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
     <b>Overlay de stream (OBS)</b><div class="seg" id="segOverlay"></div>
     <div class="muted" id="overlayInfo">Affiche ton radar en direct dans OBS : ajoute une « Source navigateur » avec ton lien, en 600 x 600.</div>
     <button class="btn ghost" id="copyOverlay" style="min-height:44px;display:none">COPIER MON LIEN OVERLAY</button>
+    <b>Messages lus à l'arrêt</b><div class="seg" id="segQuiet"></div>
+    <div class="muted">Au-dessus de 10 km/h, les messages sont mis de côté, puis Maya ou Kenzo te les lisent dès que tu es arrêté.</div>
+    <b>Mode copilote</b>
+    <button class="btn ghost" id="openCopilot" style="color:#fff;min-height:44px">INVITER UN COPILOTE (QR CODE)</button>
+    <div class="muted">Ton passager scanne le code : depuis son téléphone, il choisit la destination et fait les signalements pour toi.</div>
     <b>Mode stream</b><div class="seg" id="segStream"></div>
     <div class="muted">Juste le radar, la vitesse et les alertes, pour ton live. Fond vert = incrustation facile dans OBS.</div>
   </div>
@@ -377,6 +383,7 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
     <button class="icon-btn" id="crAudio" aria-label="Appel de groupe audio" style="background:var(--route)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" style="stroke:var(--ink)" stroke-width="2.4" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg></button>
     <button class="icon-btn" id="crVideo" aria-label="Appel de groupe vidéo" style="background:var(--warm)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" style="stroke:var(--ink)" stroke-width="2.4" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/></svg></button>
     <button class="icon-btn" id="crLeave" aria-label="Quitter le crew"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FF8A8A" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></svg></button></div>
+  <div class="row" style="gap:8px"><button class="btn ghost" id="crConvoy" style="color:#fff;min-height:40px">CONVOI</button><button class="btn ghost" id="crMeetPt" style="color:#fff;min-height:40px">POINT DE RDV ÉQUITABLE</button></div>
   <div class="row" id="crColorRow" style="flex-wrap:wrap;gap:8px"></div>
   <div id="crMsgs" style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:6px 2px;min-height:200px"></div>
   <div class="row"><input id="crIn" maxlength="500" placeholder="Message au crew…" autocomplete="off" style="flex:1;min-width:0;min-height:48px;border-radius:24px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);padding:0 16px;font-size:16px;color:#fff">
@@ -398,11 +405,32 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
   <button class="btn" id="rvSend">PUBLIER</button>
   <button class="btn ghost" data-close="ovReview">ANNULER</button>
 </div></div>
+<div class="overlay" id="ovCopilot"><div class="sheet pn" style="align-items:center;text-align:center">
+  <div class="d" style="font-size:20px">Copilote</div>
+  <div class="muted">Ton passager scanne ce code avec l'appareil photo de son iPhone, puis appuie sur Démarrer.</div>
+  <div id="cpQr" style="background:#fff;padding:12px;border-radius:16px"></div>
+  <button class="btn warm" id="cpCopy" style="width:100%">COPIER LE LIEN</button>
+  <div class="muted" id="cpState"></div>
+  <button class="btn ghost" data-close="ovCopilot" style="width:100%">FERMER</button>
+</div></div>
+<div class="overlay" id="ovReplay"><div class="sheet" style="align-items:center;text-align:center">
+  <div class="d" style="font-size:22px">Replay du trajet</div>
+  <div class="muted" id="rpState">Création de la vidéo…</div>
+  <video id="rpVideo" playsinline controls loop style="width:min(100%,320px);border-radius:18px;background:#000;display:none"></video>
+  <canvas id="rpCanvas" width="720" height="1280" style="width:min(100%,240px);border-radius:18px"></canvas>
+  <button class="btn" id="rpShare" style="width:100%;display:none">PARTAGER LA VIDÉO</button>
+  <button class="btn ghost" data-close="ovReplay" style="width:100%">FERMER</button>
+</div></div>
+<div id="cpBar" style="display:none;position:fixed;left:0;right:0;bottom:0;padding:14px 12px calc(env(safe-area-inset-bottom) + 14px);background:rgba(18,12,32,.97);border-radius:24px 24px 0 0;z-index:960;flex-direction:column;gap:8px">
+  <div class="pn" style="font-weight:800;text-align:center" id="cpTitle">Copilote</div>
+  <div class="row"><button class="btn" id="cpDest">CHOISIR LA DESTINATION</button><button class="btn warm" id="cpReport">SIGNALER</button></div>
+</div>
 <div class="overlay" id="ovCar"><div class="sheet pn">
   <div class="d" style="font-size:20px">Ma voiture</div>
   <div class="muted" id="carInfo"></div>
   <button class="btn" id="carGo">Y ALLER</button>
   <button class="btn warm" id="carPark">JE ME GARE ICI</button>
+  <button class="btn" id="carFree" style="background:#3DDC84">JE LIBÈRE MA PLACE (+15 XP)</button>
   <button class="btn ghost" id="carForget" style="color:#FF8A8A">OUBLIER</button>
   <button class="btn ghost" data-close="ovCar">FERMER</button>
 </div></div>
@@ -412,6 +440,7 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script src="../shared/qrcode.min.js"></script>
 <script src="../shared/cars.js"></script>
 <script src="../shared/live.js"></script>
 <script>
@@ -955,7 +984,7 @@ $('photoIn').onchange = e => {
   img.src = URL.createObjectURL(f);
 };
 $('openBook').onclick = () => {
-  renderProfile(); renderDaily();
+  renderProfile(); renderDaily(); renderEco();
   $('bookPts').textContent = points(); $('bookSub').textContent = `POINTS · ${caps.length} MONUMENT${caps.length > 1 ? 'S' : ''}`;
   $('bookGrid').innerHTML = caps.length ? caps.map(c => `<div><div style="height:120px;border-radius:14px;background:#2a1f3d center/cover;${c.img ? `background-image:url(${c.img})` : ''}"></div><div style="font-weight:800;font-size:13px;margin-top:6px">${esc(c.name)}</div>${c.quip ? `<div class="muted" style="font-style:italic">${esc(c.quip)}</div>` : ''}<div class="muted">${new Date(c.date).toLocaleDateString('fr-FR')} · <span style="color:var(--warm)">+${c.pts}</span></div></div>`).join('')
     : `<div class="pn" style="grid-column:1/-1;text-align:center">Aucun monument pour l'instant. Ils apparaissent en orange sur la carte.</div>`;
@@ -1029,6 +1058,7 @@ function showCard(p) {
   const cc = $('cCap'); if (cc) cc.onclick = () => { capTarget = p; $('photoIn').click(); };
 }
 function setDest(d) {
+  if (piloting?.ok) { send(piloting.id, { t: 'cp-dest', dest: { name: String(d.name).slice(0, 40), lat: d.lat, lng: d.lng } }); toast('Destination envoyée au conducteur.'); $('card').style.display = 'none'; $('results').style.display = 'none'; marks.pin?.remove(); return; }
   dest = d; route = null; $('card').style.display = 'none'; $('results').style.display = 'none';
   if (!pos) { toast('Position introuvable pour le moment.'); return; }
   calcRoute().then(() => { if (route && fmap) { const b = new maplibregl.LngLatBounds(route.coords[0], route.coords[0]); route.coords.forEach(c => b.extend(c)); fmap.fitBounds(b, { padding: 70, pitch: is3D() ? 50 : 0 }); } });
@@ -1349,9 +1379,9 @@ const saveConvs = () => { const o = {}; for (const [id, c] of convs) o[id] = { .
 S.blocked = S.blocked || [];
 const isBlocked = id => S.blocked.includes(id);
 let chatWith = null, lastReq = {};
-function chatTopics() { return [...(S.chatOff && !convs.size && !Object.keys(friends).length ? [] : ['dm/' + Live.id]), ...Object.keys(friends).map(f => 'p/' + f)]; }
+function chatTopics() { return [...(S.chatOff && !convs.size && !Object.keys(friends).length && !copilot && !piloting && !$('ovCopilot').classList.contains('on') ? [] : ['dm/' + Live.id]), ...Object.keys(friends).map(f => 'p/' + f)]; }
 async function send(id, payload) {
-  await CK.ready; const c = convs.get(id) || {}, pub = c.k || friends[id]?.k || crewKey(id) || others.get(id)?.d?.k;
+  await CK.ready; const c = convs.get(id) || {}, pub = c.k || friends[id]?.k || crewKey(id) || (copilot?.id === id && copilot.k) || (piloting?.id === id && piloting.k) || others.get(id)?.d?.k;
   if (!pub || !Live.connected) { toast('Pas de connexion avec ce joueur pour le moment.'); return false; }
   Live.pub('dm/' + id, { f: Live.id, fk: CK.pub, ...(await seal(pub, payload)) }); return true;
 }
@@ -1394,6 +1424,7 @@ Live.on(async (topic, m) => {
     $('ovReq').classList.add('on'); navigator.vibrate?.(200);
     return;
   }
+  if (/^(gconvoy|gpos|gwhere|grdv|fr-honk|cp-)/.test(d.t)) return onExtra(id, m.fk, d);
   if (/^(fr-|crew-|g)/.test(d.t)) return onSocial(id, m.fk, d);
   if (!c) return;
   if (d.t === 'acc') { if (c.st !== 'out') return; Object.assign(c, playerBits(d), { st: 'open' }); saveConvs(); toast(`${c.n} a accepté de discuter !`); if (chatWith === id) renderChat(); renderChatBadge(); return; }
@@ -1407,7 +1438,7 @@ Live.on(async (topic, m) => {
 function addMsg(id, msg) {
   const c = convs.get(id); if (!c) return;
   c.msgs.push(msg); if (c.msgs.length > 200) c.msgs.shift();
-  if (!msg.me && chatWith !== id) { c.unread = (c.unread || 0) + 1; navigator.vibrate?.(80); toast(`${c.n} : ${msg.text ? msg.text.slice(0, 40) : 'message vocal'}`); }
+  if (!msg.me && chatWith !== id) { c.unread = (c.unread || 0) + 1; navigator.vibrate?.(80); notify(`${c.n} : ${msg.text ? msg.text.slice(0, 40) : 'message vocal'}`, msg.text ? `Message de ${c.n} : ${msg.text.slice(0, 200)}` : `${c.n} t'a envoyé un message vocal`); }
   saveConvs(); if (chatWith === id) renderChat(); renderChatBadge();
 }
 function renderChatBadge() {
@@ -1585,7 +1616,7 @@ async function onSocial(id, fk, d) {
     case 'gmsg':
       if (!memberOf(d.cid) || typeof d.text !== 'string') return;
       crews[d.cid].msgs.push({ from: id, n: crews[d.cid].members[id].n, text: d.text.slice(0, 500), ts: Date.now() }); saveCrews();
-      if (crewOpen === d.cid) renderCrew(); else { navigator.vibrate?.(80); toast(`${crews[d.cid].name} · ${crews[d.cid].members[id].n} : ${d.text.slice(0, 40)}`); }
+      if (crewOpen === d.cid) renderCrew(); else { navigator.vibrate?.(80); notify(`${crews[d.cid].name} · ${crews[d.cid].members[id].n} : ${d.text.slice(0, 40)}`, `${crews[d.cid].members[id].n}, dans ${crews[d.cid].name} : ${d.text.slice(0, 200)}`); }
       return;
     case 'gcall':
       if (!memberOf(d.cid) || gcall || call) return;
@@ -1653,6 +1684,7 @@ function openCrew(cid) { crewOpen = cid; renderCrew(); $('ovCrew').classList.add
 function renderCrew() {
   const cr = crews[crewOpen]; if (!cr) { $('ovCrew').classList.remove('on'); return; }
   $('crName').textContent = cr.name;
+  $('crConvoy').textContent = convoy?.cid === cr.id ? (convoy.lead === Live.id ? 'ARRÊTER LE CONVOI' : 'QUITTER LE CONVOI') : 'LANCER UN CONVOI';
   $('crMembers').textContent = Object.entries(cr.members).map(([id, m]) => m.n + (m.st === 'inv' ? ' (invité)' : '')).join(', ');
   const wearing = S.activeCrew === cr.id, owner = cr.owner === Live.id;
   $('crColorRow').innerHTML = `${Cars.carSVG(PRO.car, cr.color || 'coral', 34)}<button class="btn ${wearing ? '' : 'ghost'}" id="crWear" style="flex:1;min-height:40px;${wearing ? '' : 'color:#fff'}">${wearing ? 'AUX COULEURS DU CREW ✓' : 'ROULER AUX COULEURS DU CREW'}</button>`
@@ -1744,6 +1776,7 @@ const EVT = {
   works: { n: 'Travaux', c: '#FFB000', min: 360, say: ['Travaux signalés devant.', 'Roadworks ahead.'], p: '<path d="M4 20h16M7 20l4-12h2l4 12M9 14h6"/>' },
   danger: { n: 'Danger', c: '#FF4FD8', min: 45, say: ['Danger signalé sur la route.', 'Hazard reported on the road.'], p: '<path d="M12 4v10M12 18v.5"/>' },
   weather: { n: 'Météo', c: '#40C4FF', min: 120, say: ['Mauvaise météo signalée, roule doucement.', 'Bad weather reported, drive carefully.'], p: '<path d="M7 15a4 4 0 1 1 1-7.9A5 5 0 0 1 18 9a3 3 0 0 1 0 6zM9 18l-1 2M13 18l-1 2M17 18l-1 2"/>' },
+  spot: { n: 'Place libre', c: '#3DDC84', min: 3, noAlert: true, say: ['', ''], p: '<path d="M7 21V3h6a5 5 0 0 1 0 10H7"/>' },
   police: { n: 'Contrôle', c: '#2F7BFF', min: 45, approx: true, say: ['Zone de contrôle signalée.', 'Speed check zone reported.'], p: '<path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z"/>' }
 };
 const evIco = (t, sz = 16) => `<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${EVT[t].p}</svg>`;
@@ -1751,10 +1784,11 @@ const events = new Map();   // id -> { d, topic, mr, mf, down: Set }
 const ecell = (la, lo) => Math.floor(la * 10) + '_' + Math.floor(lo * 10);
 const mcell = (la, lo) => Math.floor(la) + '_' + Math.floor(lo);
 let myReports = store.get('bn.reports', []), evAlerted = new Set();
-$('repGrid').innerHTML = Object.entries(EVT).map(([k, v]) => `<button class="rep" data-rep="${k}"><i style="background:${v.c}">${evIco(k, 26)}</i>${v.approx ? 'Zone de contrôle' : v.n}</button>`).join('');
-$('openReport').onclick = () => { if (!pos) return toast('Position introuvable pour le moment.'); if (!PRO.name) return toast("Choisis d'abord un pseudo dans l'écran PTS."); $('ovReport').classList.add('on'); };
+$('repGrid').innerHTML = Object.entries(EVT).filter(([k]) => k !== 'spot').map(([k, v]) => `<button class="rep" data-rep="${k}"><i style="background:${v.c}">${evIco(k, 26)}</i>${v.approx ? 'Zone de contrôle' : v.n}</button>`).join('');
+$('openReport').onclick = () => { if (piloting?.ok) return $('ovReport').classList.add('on'); if (!pos) return toast('Position introuvable pour le moment.'); if (!PRO.name) return toast("Choisis d'abord un pseudo dans l'écran PTS."); $('ovReport').classList.add('on'); };
 $('repGrid').querySelectorAll('[data-rep]').forEach(b => b.onclick = () => {
   const type = b.dataset.rep, v = EVT[type], now = Date.now();
+  if (piloting?.ok) { send(piloting.id, { t: 'cp-rep', type }); $('ovReport').classList.remove('on'); toast('Signalement envoyé au conducteur.'); return; }
   myReports = myReports.filter(t => now - t < 3600000);
   if (myReports.length >= 6) return toast("Tu as déjà fait beaucoup de signalements, patiente un peu.");
   if (inPrivate()) return toast('Tu es dans une zone privée : signalement impossible ici.');
@@ -1795,6 +1829,7 @@ function checkEvents() {
   for (const e of events.values()) {
     if (e.d.exp < Date.now()) { e.mr?.remove(); e.mf?.remove(); events.delete(e.d.id); continue; }
     if (e.d.type === 'police' && !S.zones) continue;
+    if (EVT[e.d.type].noAlert) continue;
     const dd = dist(pos.latitude, pos.longitude, e.d.lat, e.d.lng), lim = EVT[e.d.type].approx ? 900 : 700;
     if (dd < lim && (dd < 80 || Math.abs(adiff(bearing(pos.latitude, pos.longitude, e.d.lat, e.d.lng), heading)) < 50) && (!best || dd < best.dd)) best = { e, dd };
   }
@@ -1918,6 +1953,7 @@ function playerActions(id, b, d) {
   const close = () => $('ovPlayer').classList.remove('on');
   if (fr || c?.st === 'open') A.push(['ÉCRIRE', '', () => { if (!convs.has(id)) { convs.set(id, { ...b, k: fr.k, st: 'open', msgs: [], unread: 0 }); saveConvs(); } close(); openChat(id); }]);
   if (fr || c?.st === 'open') A.push(['APPELER', '', () => { if (!convs.has(id)) { convs.set(id, { ...b, k: fr.k, st: 'open', msgs: [], unread: 0 }); saveConvs(); } close(); openChat(id); $('chCall').click(); }]);
+  if (fr || Object.values(crews).some(cr => cr.members[id])) A.push(['KLAXONNER', 'ghost', () => { honk(id); close(); }]);
   if (fr) {
     for (const cr of Object.values(crews)) if (cr.owner === Live.id && !cr.members[id]) A.push([`INVITER DANS « ${cr.name} »`, 'warm', () => { inviteToCrew(cr.id, id); close(); }]);
     A.push(['NOUVEAU CREW AVEC LUI', 'warm', () => { close(); newCrewWith(id); }]);
@@ -1981,6 +2017,255 @@ Live.on((topic, d) => {
   else if (+d.s >= 1 && +d.s <= 5) reviews.get(key).set(Live.clean(uid, 16), { by: Live.clean(d.by, 16), s: Math.round(+d.s), txt: Live.clean(d.txt, 140), t: +d.t || 0 });
   if (key === rvOpen) renderReviews();
 });
+
+// ================= 1. Mode convoi =================
+let convoy = null;     // { cid, lead, dest } ; positions des membres : crewPos
+const crewPos = new Map();   // id -> { lat, lng, t, mr, mf }
+const crewDot = (m) => `<div class="other">${Cars.carSVG(m?.car || 'compact', crews[convoy?.cid]?.color || m?.col || 'coral', 30)}<span>${esc(m?.n || 'Membre')}</span></div>`;
+$('crConvoy').onclick = () => {
+  const cr = crews[crewOpen]; if (!cr) return;
+  if (convoy?.cid === cr.id) { stopConvoy(true); return; }
+  if (!dest) return toast("Choisis d'abord une destination sur la carte, puis lance le convoi.");
+  convoy = { cid: cr.id, lead: Live.id, dest: { ...dest } };
+  for (const [mid] of crewOthers(cr)) send(mid, { t: 'gconvoy', cid: cr.id, dest: { name: dest.name.slice(0, 40), lat: dest.lat, lng: dest.lng } });
+  toast('Convoi lancé : ton crew reçoit ta destination.'); renderCrew();
+};
+function stopConvoy(notify) {
+  if (!convoy) return; const cr = crews[convoy.cid];
+  if (notify && cr) for (const [mid] of crewOthers(cr)) send(mid, { t: 'gconvoy-end', cid: cr.id });
+  for (const m of crewPos.values()) { m.mr?.remove(); m.mf?.remove(); } crewPos.clear(); convoy = null; $('convoyBanner')?.remove(); if (crewOpen) renderCrew();
+}
+function convoyTick() {
+  if (!convoy || !pos) return; const cr = crews[convoy.cid]; if (!cr) return stopConvoy(false);
+  if (!inPrivate()) for (const [mid] of crewOthers(cr)) send(mid, { t: 'gpos', cid: cr.id, lat: +pos.latitude.toFixed(5), lng: +pos.longitude.toFixed(5), h: Math.round(heading) });
+  // qui est à la traîne ? (à plus de 500 m du leader)
+  const lead = convoy.lead === Live.id ? { lat: pos.latitude, lng: pos.longitude } : crewPos.get(convoy.lead);
+  if (!lead) return;
+  for (const [id, m] of crewPos) if (Date.now() - m.t < 20000 && id !== convoy.lead && dist(lead.lat, lead.lng, m.lat, m.lng) > 500 && !m.warned) { m.warned = true; toast(`${cr.members[id]?.n || 'Un membre'} est à la traîne.`); say(S.lang === 'en' ? `${cr.members[id]?.n} is falling behind.` : `${cr.members[id]?.n} est à la traîne.`); }
+  else if (m.warned && dist(lead.lat, lead.lng, m.lat, m.lng) < 300) m.warned = false;
+  if (convoy.lead !== Live.id && dist(lead.lat, lead.lng, pos.latitude, pos.longitude) > 600 && !convoy.lost) { convoy.lost = true; say(S.lang === 'en' ? 'You are falling behind the convoy.' : 'Tu décroches du convoi, accroche-toi.'); }
+  else if (convoy.lost && dist(lead.lat, lead.lng, pos.latitude, pos.longitude) < 300) convoy.lost = false;
+}
+setInterval(convoyTick, 5000);
+function showCrewPos(id, d) {
+  const cr = crews[d.cid]; let m = crewPos.get(id); if (!m) { m = {}; crewPos.set(id, m); }
+  Object.assign(m, { lat: +d.lat, lng: +d.lng, t: Date.now() });
+  const html = crewDot(cr.members[id]);
+  if (!m.mr) m.mr = htmlMarker(html, [m.lng, m.lat]).addTo(rmap); else m.mr.setLngLat([m.lng, m.lat]);
+  if (fmap) { if (!m.mf) m.mf = htmlMarker(html, [m.lng, m.lat]).addTo(fmap); else m.mf.setLngLat([m.lng, m.lat]); }
+}
+
+// ================= 2. Point de rendez-vous équitable =================
+let rdv = null;   // { cid, pts: Map(id -> [lat,lng]), timer }
+$('crMeetPt').onclick = () => {
+  const cr = crews[crewOpen]; if (!cr || !pos) return;
+  if (!crewOthers(cr).length) return toast("Personne d'autre dans le crew.");
+  rdv = { cid: cr.id, pts: new Map([[Live.id, [pos.latitude, pos.longitude]]]) };
+  for (const [mid] of crewOthers(cr)) send(mid, { t: 'gwhere', cid: cr.id });
+  toast('Demande envoyée au crew… calcul dans 20 secondes.');
+  rdv.timer = setTimeout(computeRdv, 20000);
+};
+async function computeRdv() {
+  const r = rdv; rdv = null; if (!r) return; const cr = crews[r.cid]; if (!cr) return;
+  const pts = [...r.pts.values()];
+  if (pts.length < 2) return toast("Personne n'a partagé sa position : pas de point de rendez-vous.");
+  const c = [pts.reduce((a, p) => a + p[0], 0) / pts.length, pts.reduce((a, p) => a + p[1], 0) / pts.length];
+  let cands = [{ name: 'Point central', lat: c[0], lng: c[1] }];
+  try {
+    const j = await overpass(`[out:json][timeout:15];(nwr(around:2500,${c[0]},${c[1]})["amenity"~"^(parking|cafe|fuel|fast_food)$"]["name"];);out center 25;`);
+    cands = cands.concat(j.elements.map(e => ({ name: e.tags.name, lat: e.lat ?? e.center?.lat, lng: e.lon ?? e.center?.lon })).filter(x => x.lat).slice(0, 12));
+  } catch {}
+  let best = cands[0];
+  try {   // temps de trajet de chacun vers chaque lieu : on garde celui où le plus long trajet est le plus court
+    const coords = [...pts.map(p => `${p[1]},${p[0]}`), ...cands.map(x => `${x.lng},${x.lat}`)].join(';');
+    const src = pts.map((_, i) => i).join(';'), dst = cands.map((_, i) => i + pts.length).join(';');
+    const t = await getJSON(`https://router.project-osrm.org/table/v1/driving/${coords}?sources=${src}&destinations=${dst}`);
+    let bestMax = Infinity;
+    cands.forEach((x, j) => { const mx = Math.max(...t.durations.map(row => row[j] ?? Infinity)); if (mx < bestMax) { bestMax = mx; best = { ...x, mins: Math.round(mx / 60) }; } });
+  } catch {}
+  const msg = `Point de RDV équitable : ${best.name}${best.mins ? ` (max ${best.mins} min pour chacun)` : ''}`;
+  cr.msgs.push({ from: Live.id, n: PRO.name, text: msg, ts: Date.now() }); saveCrews(); if (crewOpen === cr.id) renderCrew();
+  for (const [mid] of crewOthers(cr)) { send(mid, { t: 'gmsg', cid: cr.id, text: msg }); send(mid, { t: 'grdv', cid: cr.id, dest: { name: best.name.slice(0, 40), lat: best.lat, lng: best.lng } }); }
+  ask(null, 'Point de RDV trouvé', msg, [['Y ALLER', () => setDest({ name: best.name, lat: best.lat, lng: best.lng })], ['PLUS TARD', () => {}, 'ghost']]);
+}
+
+// ================= 3. Place libérée =================
+$('carFree').onclick = () => {
+  if (!pos) return toast('Position introuvable.'); if (!PRO.name) return toast("Choisis d'abord un pseudo dans l'écran PTS.");
+  if (inPrivate()) return toast('Tu es dans une zone privée : partage impossible ici.');
+  const now = Date.now(), id = Live.id.slice(0, 6) + now.toString(36);
+  Live.pub(`ev/${ecell(pos.latitude, pos.longitude)}/${id}`, { id, type: 'spot', lat: +pos.latitude.toFixed(5), lng: +pos.longitude.toFixed(5), t: now, exp: now + 3 * 60000, by: PRO.name }, true);
+  PRO.bonus = (PRO.bonus || 0) + 15; savePro(); refreshLevel(); S.car = null; saveS(); drawCar();
+  $('ovCar').classList.remove('on'); toast('Place partagée pendant 3 minutes. +15 XP');
+};
+
+// ================= 4. Messages lus à l'arrêt =================
+const quiet = [];
+const driving = () => S.quiet !== false && pos && (pos.speed || 0) * 3.6 > 10;
+function notify(text, speak) { if (driving()) { quiet.push(speak || text); return; } toast(text); }
+let stillSince = 0;
+setInterval(() => {
+  if (!quiet.length || !pos) return;
+  if ((pos.speed || 0) * 3.6 < 3) { stillSince = stillSince || Date.now(); if (Date.now() - stillSince > 3000) { const list = quiet.splice(0, 5); say((S.lang === 'en' ? 'While you were driving: ' : 'Pendant que tu roulais : ') + list.join('. ')); toast(`${list.length} message${list.length > 1 ? 's' : ''} lu${list.length > 1 ? 's' : ''} à voix haute`); } }
+  else stillSince = 0;
+}, 1500);
+
+// ================= 5. Klaxon amical =================
+let lastHonk = {};
+function honk(id) {
+  if (Date.now() - (lastHonk[id] || 0) < 30000) return toast('Patiente un peu avant de reklaxonner.');
+  lastHonk[id] = Date.now(); send(id, { t: 'fr-honk' }); toast('Klaxon envoyé !');
+}
+function playHorn() {
+  try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), o2 = a.createOscillator(), g = a.createGain();
+    o.type = o2.type = 'square'; o.frequency.value = 415; o2.frequency.value = 523; g.gain.value = .06;
+    o.connect(g); o2.connect(g); g.connect(a.destination); o.start(); o2.start();
+    g.gain.setValueAtTime(.06, a.currentTime + .18); g.gain.setValueAtTime(0, a.currentTime + .2); g.gain.setValueAtTime(.06, a.currentTime + .3); g.gain.setValueAtTime(0, a.currentTime + .55);
+    setTimeout(() => { o.stop(); o2.stop(); a.close(); }, 700); } catch {}
+}
+function honkBubble(id) {
+  const o = others.get(id) || crewPos.get(id); const el = (o?.mr || o?.mf)?.getElement(); if (!el) return;
+  const b = document.createElement('div'); b.textContent = 'TÛT TÛT !'; b.style.cssText = 'position:absolute;left:50%;top:-26px;transform:translateX(-50%);background:#FFC46B;color:#2A0F1F;font:400 11px Bungee,system-ui;padding:3px 8px;border-radius:10px;white-space:nowrap;animation:pulse .3s 4 alternate';
+  el.style.position = 'relative'; el.appendChild(b); setTimeout(() => b.remove(), 3000);
+}
+
+// ================= 6. Conduite douce =================
+let lastSpd = null;
+function ecoTick() {
+  if (!pos || pos.speed == null || pos.speed < 0) return;
+  const now = Date.now(), v = pos.speed;
+  if (lastSpd && now - lastSpd.t < 4000 && now - lastSpd.t > 400 && (v > 2 || lastSpd.v > 2)) {
+    const acc = Math.abs(v - lastSpd.v) / ((now - lastSpd.t) / 1000);
+    PRO.ecoN = (PRO.ecoN || 0) + 1; if (acc > 2.8) PRO.ecoHard = (PRO.ecoHard || 0) + 1;
+    trip.ecoN = (trip.ecoN || 0) + 1; if (acc > 2.8) trip.ecoHard = (trip.ecoHard || 0) + 1;
+  }
+  lastSpd = { v, t: now };
+}
+const ecoScore = (n, h) => n > 20 ? Math.max(0, Math.round(100 - (h / n) * 400)) : null;
+function renderEco() {
+  const sc = ecoScore(PRO.ecoN || 0, PRO.ecoHard || 0), tr = ecoScore(trip.ecoN || 0, trip.ecoHard || 0);
+  $('ecoBox').innerHTML = `<div class="d" style="font-size:30px;color:${sc == null ? '#fff' : sc >= 80 ? '#3DDC84' : sc >= 60 ? '#FFC46B' : '#FF5F6D'}">${sc ?? '–'}</div><div style="flex:1"><div style="font-weight:800">Conduite douce</div><div class="muted">${sc == null ? 'Roule un peu pour obtenir ta note.' : `Sur 100. Trajet en cours : ${tr ?? '–'}. Les accélérations et freinages brusques font baisser la note.`}</div></div>`;
+}
+
+// ================= 7. Replay vidéo du trajet =================
+$('replayTrip').onclick = async () => {
+  if (trip.track.length < 3) return toast("Roule un peu d'abord : le replay se crée à partir de ton trajet.");
+  $('ovReplay').classList.add('on'); $('rpVideo').style.display = 'none'; $('rpShare').style.display = 'none'; $('rpCanvas').style.display = '';
+  $('rpState').textContent = 'Création de la vidéo… (8 secondes)';
+  try { await document.fonts.load('60px Bungee'); } catch {}
+  const cv = $('rpCanvas'), g = cv.getContext('2d'), W = 720, H = 1280, t = THEMES[shownTheme || 'sunset'];
+  const tr = trip.track, xs = tr.map(p => p[0]), ys = tr.map(p => p[1]), k = Math.cos(ys[0] * R);
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  const sc = Math.min(560 / Math.max((maxX - minX) * k, 1e-6), 700 / Math.max(maxY - minY, 1e-6));
+  const P = p => [W / 2 + (p[0] - (minX + maxX) / 2) * k * sc, 660 - (p[1] - (minY + maxY) / 2) * sc];
+  const sky = (t.sky.match(/#[0-9a-f]{6}/gi) || ['#FFA24C', '#120E26']);
+  const carImg = new Image(); carImg.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(Cars.carSVG(PRO.car, myColor(), 72).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" '));
+  await new Promise(r => { carImg.onload = r; carImg.onerror = r; });
+  const total = 8000, mins = Math.max(1, Math.round((Date.now() - trip.start) / 60000));
+  function frame(prog) {
+    const gr = g.createLinearGradient(0, 0, 0, H); sky.forEach((c, i) => gr.addColorStop(i / (sky.length - 1), c)); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    g.save(); g.translate(W / 2, 660); g.transform(1, 0, 0, .78, 0, 0); g.translate(-W / 2, -660);   // légère perspective
+    g.strokeStyle = 'rgba(255,255,255,.08)'; g.lineWidth = 1; for (let x = 0; x < W; x += 60) { g.beginPath(); g.moveTo(x, 200); g.lineTo(x, 1120); g.stroke(); } for (let y = 200; y < 1120; y += 60) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+    const n = Math.max(2, Math.floor(prog * tr.length)); g.lineCap = g.lineJoin = 'round';
+    for (const [w, a] of [[30, .3], [12, 1]]) { g.globalAlpha = a; g.strokeStyle = t.route; g.lineWidth = w; g.beginPath(); tr.slice(0, n).forEach((p, i) => { const [x, y] = P(p); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke(); }
+    g.globalAlpha = 1; const [cx, cy] = P(tr[n - 1]), [px, py] = P(tr[Math.max(0, n - 3)]);
+    g.restore();
+    const ang = Math.atan2(cx - px, -(cy - py) * .78);
+    g.save(); g.translate(cx, 660 + (cy - 660) * .78); g.rotate(isFinite(ang) ? ang : 0); g.drawImage(carImg, -20, -36, 40, 72); g.restore();
+    g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = '400 64px Bungee, sans-serif'; g.fillText('REPLAY', W / 2, 140);
+    g.font = '400 56px Bungee, sans-serif'; g.fillText(`${(trip.km * prog).toFixed(1).replace('.', ',')} KM`, W / 2, 1150);
+    g.font = '700 30px Inter, sans-serif'; g.fillStyle = 'rgba(255,255,255,.85)'; g.fillText(`${mins} min · niveau ${lvlOf(xp())} · ${PRO.name || 'BlipNav'}`, W / 2, 1200);
+    g.font = '400 30px Bungee, sans-serif'; g.fillStyle = t.warm; g.fillText('BLIPNAV', W / 2, 1250);
+  }
+  frame(0);
+  let rec = null, chunks = [];
+  if (cv.captureStream && typeof MediaRecorder !== 'undefined') {
+    const mime = ['video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(m => MediaRecorder.isTypeSupported?.(m)) || '';
+    try { rec = new MediaRecorder(cv.captureStream(30), mime ? { mimeType: mime, videoBitsPerSecond: 2500000 } : undefined); rec.ondataavailable = e => e.data.size && chunks.push(e.data); rec.start(); } catch { rec = null; }
+  }
+  const t0 = performance.now();
+  await new Promise(res => { const step = () => { const pr = Math.min(1, (performance.now() - t0) / total); frame(pr < .9 ? pr / .9 : 1); if (pr < 1) requestAnimationFrame(step); else res(); }; requestAnimationFrame(step); });
+  if (!rec) { $('rpState').textContent = "La vidéo n'est pas gérée ici : utilise « Image du trajet »."; return; }
+  rec.onstop = () => {
+    const blob = new Blob(chunks, { type: rec.mimeType || 'video/webm' }), ext = blob.type.includes('mp4') ? 'mp4' : 'webm';
+    $('rpVideo').src = URL.createObjectURL(blob); $('rpVideo').style.display = ''; $('rpCanvas').style.display = 'none'; $('rpVideo').play().catch(() => {});
+    $('rpState').textContent = 'Ta vidéo est prête !'; $('rpShare').style.display = '';
+    $('rpShare').onclick = async () => { const file = new File([blob], `replay-blipnav.${ext}`, { type: blob.type });
+      if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], title: 'Mon replay BlipNav' }); } catch {} }
+      else { const a = document.createElement('a'); a.href = $('rpVideo').src; a.download = file.name; a.click(); } };
+  };
+  rec.stop();
+};
+
+// ================= 8. Mode copilote =================
+let copilot = null;      // côté conducteur : { id, k, n }
+let piloting = null;     // côté passager : { id, k, n, mr, mf }
+$('openCopilot').onclick = async () => {
+  await CK.ready; if (!PRO.name) return toast("Choisis d'abord un pseudo dans l'écran PTS.");
+  const url = location.origin + location.pathname + '#cp=' + Live.id + '.' + CK.pub.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  $('cpQr').innerHTML = ''; try { new QRCode($('cpQr'), { text: url, width: 220, height: 220, correctLevel: QRCode.CorrectLevel.L }); } catch { $('cpQr').textContent = 'QR indisponible'; }
+  $('cpCopy').onclick = async () => { try { await navigator.clipboard.writeText(url); toast('Lien copié !'); } catch { prompt('Lien copilote :', url); } };
+  $('cpState').textContent = copilot ? `Copilote actuel : ${copilot.n}` : 'Aucun copilote pour le moment.';
+  $('ovSet').classList.remove('on'); $('ovCopilot').classList.add('on'); liveTick();
+};
+function parseCopilotHash() {
+  const m = location.hash.match(/#cp=([a-z0-9]+)\.([\w-]+)/i); if (!m) return;
+  history.replaceState(null, '', location.pathname);
+  let k = m[2].replace(/-/g, '+').replace(/_/g, '/'); while (k.length % 4) k += '=';
+  piloting = { id: m[1], k, n: 'conducteur', pending: true };
+}
+async function copilotHello() {
+  if (!piloting?.pending) return; await CK.ready; if (!Live.connected) return setTimeout(copilotHello, 1500);
+  piloting.pending = false; send(piloting.id, { t: 'cp-hello', n: PRO.name || 'Passager' });
+  $('cpBar').style.display = 'flex'; $('cpTitle').textContent = 'En attente de l\'accord du conducteur…'; liveTick();
+}
+function copilotTick() {
+  if (copilot && pos && !inPrivate()) send(copilot.id, { t: 'cp-pos', lat: pos.latitude, lng: pos.longitude, h: Math.round(heading), kmh: Math.round(Math.max(0, (pos.speed || 0) * 3.6)), dest: dest ? { name: dest.name.slice(0, 40), lat: dest.lat, lng: dest.lng } : null });
+}
+setInterval(copilotTick, 2500);
+$('cpDest').onclick = () => { if (!piloting?.ok) return; openFull(); toast('Cherche une adresse ou touche la carte, puis « Y aller » : la destination part chez le conducteur.'); };
+$('cpReport').onclick = () => { if (!piloting?.ok) return; $('ovReport').classList.add('on'); };
+
+// ================= Messages de ces fonctions (chiffrés, via le chat) =================
+async function onExtra(id, fk, d) {
+  const memberOf = cid => crews[cid]?.members[id] && crews[cid].members[id].k === fk;
+  switch (d.t) {
+    case 'gconvoy':
+      if (!memberOf(d.cid) || !d.dest || !isFinite(+d.dest.lat)) return;
+      return ask(crews[d.cid].members[id], `Convoi · ${crews[d.cid].name}`, `${crews[d.cid].members[id].n} part vers « ${Live.clean(d.dest.name, 40)} ». Tu suis ?`, [['JE SUIS', () => { convoy = { cid: d.cid, lead: id, dest: d.dest }; setDest({ name: Live.clean(d.dest.name, 40), lat: +d.dest.lat, lng: +d.dest.lng }); toast('Tu suis le convoi.'); }], ['NON', () => {}, 'ghost']]);
+    case 'gconvoy-end': if (convoy?.cid === d.cid && convoy.lead === id) { stopConvoy(false); toast('Le convoi est terminé.'); } return;
+    case 'gpos': if (memberOf(d.cid) && convoy?.cid === d.cid && isFinite(+d.lat)) showCrewPos(id, d); if (memberOf(d.cid) && rdv?.cid === d.cid && isFinite(+d.lat)) rdv.pts.set(id, [+d.lat, +d.lng]); return;
+    case 'gwhere':
+      if (!memberOf(d.cid) || !pos) return;
+      return ask(crews[d.cid].members[id], 'Point de RDV équitable', `${crews[d.cid].members[id].n} cherche un lieu de rendez-vous équitable. Partager ta position une seule fois ?`, [['PARTAGER', () => { if (inPrivate()) { const z = privZones()[0]; send(id, { t: 'gpos', cid: d.cid, lat: +(pos.latitude + (Math.random() - .5) * .01).toFixed(3), lng: +(pos.longitude + (Math.random() - .5) * .01).toFixed(3) }); } else send(id, { t: 'gpos', cid: d.cid, lat: +pos.latitude.toFixed(4), lng: +pos.longitude.toFixed(4) }); }], ['NON', () => {}, 'ghost']]);
+    case 'grdv':
+      if (!memberOf(d.cid) || !d.dest) return;
+      return ask(null, 'Point de RDV trouvé', `${Live.clean(d.dest.name, 40)}`, [['Y ALLER', () => setDest({ name: Live.clean(d.dest.name, 40), lat: +d.dest.lat, lng: +d.dest.lng })], ['PLUS TARD', () => {}, 'ghost']]);
+    case 'fr-honk': {
+      const ok = friends[id]?.k === fk || Object.keys(crews).some(memberOf); if (!ok) return;
+      playHorn(); honkBubble(id); notify(`${friends[id]?.n || 'Un membre du crew'} te klaxonne amicalement !`, `${friends[id]?.n || 'Un ami'} te fait un petit coucou`); return;
+    }
+    case 'cp-hello':
+      if (!S.visible && false) return;
+      return ask(null, 'Copilote', `${Live.clean(d.n, 16)} veut être ton copilote (choisir la destination, faire les signalements).`, [['ACCEPTER', () => { copilot = { id, k: fk, n: Live.clean(d.n, 16) }; send(id, { t: 'cp-ok', n: PRO.name }); toast(`${copilot.n} est ton copilote.`); copilotTick(); }], ['REFUSER', () => {}, 'ghost']]);
+    case 'cp-ok': if (piloting?.id === id && piloting.k === fk) { piloting.ok = true; piloting.n = Live.clean(d.n, 16); $('cpTitle').textContent = `Copilote de ${piloting.n}`; toast(`Tu es le copilote de ${piloting.n} !`); } return;
+    case 'cp-pos': {
+      if (!piloting?.ok || piloting.id !== id || !isFinite(+d.lat)) return;
+      const html = `<div class="other">${Cars.carSVG('compact', 'lagoon', 40, (+d.h || 0) - (fmap?.getBearing() || 0))}<span>${esc(piloting.n)} · ${Math.max(0, +d.kmh || 0)} km/h</span></div>`;
+      for (const [m, k] of [[rmap, 'mr'], [fmap, 'mf']]) { if (!m) continue; if (!piloting[k]) piloting[k] = htmlMarker(html, [+d.lng, +d.lat]).addTo(m); else { piloting[k].setLngLat([+d.lng, +d.lat]); piloting[k].getElement().innerHTML = html; } }
+      piloting.lat = +d.lat; piloting.lng = +d.lng; piloting.h = +d.h || 0; return;
+    }
+    case 'cp-dest': if (copilot?.id === id && d.dest && isFinite(+d.dest.lat)) { setDest({ name: Live.clean(d.dest.name, 40), lat: +d.dest.lat, lng: +d.dest.lng }); say(S.lang === 'en' ? `Your co-pilot picked ${Live.clean(d.dest.name, 40)}.` : `Ton copilote a choisi : ${Live.clean(d.dest.name, 40)}.`); } return;
+    case 'cp-rep': if (copilot?.id === id && EVT[d.type] && pos) reportAt(d.type, pos.latitude, pos.longitude, `${PRO.name}`); return;
+  }
+}
+function reportAt(type, la, lo, by) {
+  const v = EVT[type], now = Date.now(); let lat = la, lng = lo;
+  if (v.approx) { lat = Math.round(lat / .004) * .004; lng = Math.round(lng / .006) * .006; }
+  const id = Live.id.slice(0, 6) + now.toString(36);
+  Live.pub(`ev/${ecell(lat, lng)}/${id}`, { id, type, lat: +lat.toFixed(5), lng: +lng.toFixed(5), t: now, exp: now + v.min * 60000, by }, true);
+  toast(`${v.approx ? 'Zone de contrôle' : v.n} signalé.`);
+}
 
 // ================= Image du trajet à partager =================
 $('shareTrip').onclick = async () => {
@@ -2055,6 +2340,7 @@ function renderSet() {
   seg('segGuide', [['maya', 'Maya'], ['kenzo', 'Kenzo']], S.guide, v => { S.guide = v; say(line('hello')); });
   seg('segZone', [['on', 'Activées'], ['off', 'Coupées']], S.zones ? 'on' : 'off', v => { S.zones = v === 'on'; });
   seg('segEv', [['on', 'Activées'], ['off', 'Coupées']], S.evAlerts === false ? 'off' : 'on', v => { S.evAlerts = v === 'on'; checkEvents(); });
+  seg('segQuiet', [['on', 'Activé'], ['off', 'Coupé']], S.quiet === false ? 'off' : 'on', v => { S.quiet = v === 'on'; });
   seg('segAuto', [['on', 'Activé'], ['off', 'Coupé']], S.autoNight ? 'on' : 'off', v => { S.autoNight = v === 'on'; paintTheme(); });
   seg('segStream', [['off', 'Coupé'], ['theme', 'Thème'], ['green', 'Fond vert']], S.stream || 'off', v => { S.stream = v === 'off' ? false : v; applyStream(); if (S.stream) $('ovSet').classList.remove('on'); });
   seg('segVisible', [['off', 'Non'], ['on', 'Oui']], S.visible ? 'on' : 'off', v => { if (v === 'on' && !PRO.name) { toast("Choisis d'abord un pseudo dans l'écran PTS."); return; } S.visible = v === 'on'; liveTick(); });
@@ -2120,7 +2406,7 @@ function onPos(p) {
   if (near) { $('zoneD').textContent = '~' + fmtD(Math.max(100, Math.ceil(near.d / 100) * 100)); if (!alerted.has(near.id)) { alerted.add(near.id); say(line('zone')); navigator.vibrate?.(300); } }
   // itinéraire
   if (route) { if (offRoute() && Date.now() - lastRoute > 8000) calcRoute(); else if (Date.now() - lastRoute > 60000) calcRoute(); }
-  updateNav(); checkMonument(); drawMeFull(); trackMove(); checkDaily(); checkCrates(); liveTick(); checkEvents();
+  updateNav(); checkMonument(); drawMeFull(); trackMove(); checkDaily(); checkCrates(); liveTick(); checkEvents(); ecoTick();
   if (!drawCrates.done) { drawCrates.done = true; drawCrates(); }
 }
 let lastKmh = 0;
@@ -2154,11 +2440,12 @@ $('go').onclick = async () => {
   window.addEventListener('deviceorientationabsolute', onOrient); window.addEventListener('deviceorientation', onOrient);
   if (!navigator.geolocation) return toast('GPS indisponible sur cet appareil.');
   navigator.geolocation.watchPosition(onPos, e => { if (e.code === 1) toast('Autorise la localisation : Réglages > Confidentialité > Service de localisation > Sites Safari.'); }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
-  keepAwake();
+  keepAwake(); copilotHello();
   $('start').style.display = 'none';
   setTimeout(() => { rmap.resize(); radarCam(); }, 50);
 };
-renderChatBadge(); applyTheme(S.theme); $('pts').textContent = points(); updateNav(); renderFavs(); refreshLevel(); importFriend(); applyStream(); drawMe();
+window.__t = c => eval(c);   // aide aux tests
+parseCopilotHash(); renderChatBadge(); applyTheme(S.theme); $('pts').textContent = points(); updateNav(); renderFavs(); refreshLevel(); importFriend(); applyStream(); drawMe();
 setInterval(() => { if (effTheme() !== shownTheme) paintTheme(); }, 60000);
 }
 </script>
