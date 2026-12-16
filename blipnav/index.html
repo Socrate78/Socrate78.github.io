@@ -298,6 +298,9 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
     <b>Overlay de stream (OBS)</b><div class="seg" id="segOverlay"></div>
     <div class="muted" id="overlayInfo">Affiche ton radar en direct dans OBS : ajoute une « Source navigateur » avec ton lien, en 600 x 600.</div>
     <button class="btn ghost" id="copyOverlay" style="min-height:44px;display:none">COPIER MON LIEN OVERLAY</button>
+    <b>Sons (alertes, messages, sonnerie)</b><div class="seg" id="segSound"></div>
+    <b>Vibrations</b><div class="seg" id="segVibe"></div>
+    <button class="btn ghost" id="testFx" style="min-height:40px;color:#fff">TESTER L'ALERTE ZONE DE CONTRÔLE</button>
     <b>Messages lus à l'arrêt</b><div class="seg" id="segQuiet"></div>
     <div class="muted">Au-dessus de 10 km/h, les messages sont mis de côté, puis Maya ou Kenzo te les lisent dès que tu es arrêté.</div>
     <b>Mode copilote</b>
@@ -675,8 +678,10 @@ const LINES = {
   arrived: { maya: [["On est arrivés… dommage, j'aimais bien rouler avec toi.", "Terminus. Tu conduis plutôt bien, tu sais.", "Arrivé. Reviens vite me voir."],
                      ["We're here… shame, I was enjoying the ride.", "Last stop. You drive pretty well, you know.", "Arrived. Come back soon."]],
              kenzo: [["On y est. Bien joué."], ["We're here. Nice driving."]] },
-  zone: { maya: [["Zone de contrôle… sois sage pour moi.", "Attention, on nous regarde. Lève le pied, doucement."], ["Speed check zone… be good for me.", "Careful, they're watching. Ease off, gently."]],
-          kenzo: [["Zone de contrôle. Lève le pied."], ["Speed check zone. Ease off."]] },
+  zone: { maya: [["Zone de contrôle droit devant… on la joue discret, chéri.", "Mode ange activé. Zone de contrôle en vue.", "Pas de course-poursuite aujourd'hui. Lève le pied, beau gosse.", "Zéro étoile au compteur… on garde ça comme ça. Zone de contrôle.", "On ralentit, on sourit, on passe. Zone de contrôle."],
+                 ["Speed check ahead… let's play it cool, babe.", "Angel mode on. Speed check zone ahead.", "No car chase today. Ease off, handsome.", "Zero stars on the clock… let's keep it that way.", "Slow down, smile, cruise by. Speed check zone."]],
+          kenzo: [["Zone de contrôle. Pied léger, regard innocent.", "Ralentis, frérot. On n'est pas dans un film.", "Zone de contrôle. Zéro étoile, on reste à zéro.", "Tranquille, mon gars. Contrôle en vue."],
+                  ["Speed check. Light foot, innocent face.", "Slow down, bro. This isn't a movie.", "Speed check zone. Zero stars, stay at zero.", "Easy, man. Check zone ahead."]] },
   fast: { maya: [["Hé… pas si vite. C'est {l} ici, prends ton temps avec moi.", "Tout doux. Limité à {l}. Je préfère quand tu restes prudent."], ["Hey… not so fast. It's {l} here, take your time with me.", "Easy. The limit is {l}. I like it when you're careful."]],
           kenzo: [["Doucement. C'est limité à {l}."], ["Easy. Limit is {l}."]] },
   mon: { maya: [["Oh… {n}, juste là. Tu me prends une jolie photo ?", "Regarde à côté de toi : {n}. Une photo, et je t'offre des points."], ["Oh… {n}, right there. Take a pretty picture for me?", "Look next to you: {n}. One photo, and the points are yours."]],
@@ -1548,7 +1553,8 @@ Live.on(async (topic, m) => {
 function addMsg(id, msg) {
   const c = convs.get(id); if (!c) return;
   c.msgs.push(msg); if (c.msgs.length > 200) c.msgs.shift();
-  if (!msg.me && chatWith !== id) { c.unread = (c.unread || 0) + 1; navigator.vibrate?.(80); notify(`${c.n} : ${msg.text ? msg.text.slice(0, 40) : 'message vocal'}`, msg.text ? `Message de ${c.n} : ${msg.text.slice(0, 200)}` : `${c.n} t'a envoyé un message vocal`); }
+  if (!msg.me && chatWith === id) FX.msg();
+  if (!msg.me && chatWith !== id) { c.unread = (c.unread || 0) + 1; notify(`${c.n} : ${msg.text ? msg.text.slice(0, 40) : 'message vocal'}`, msg.text ? `Message de ${c.n} : ${msg.text.slice(0, 200)}` : `${c.n} t'a envoyé un message vocal`); }
   saveConvs(); if (chatWith === id) renderChat(); renderChatBadge();
 }
 function renderChatBadge() {
@@ -1633,22 +1639,23 @@ function makePC(id) {
 $('chCall').onclick = async () => {
   const id = chatWith; if (!id || call) return;
   $('callAudio').play().catch(() => {});                     // débloque le son sur iPhone (geste du doigt)
-  call = { id, state: 'calling', pend: [] }; callUI('calling');
+  call = { id, state: 'calling', pend: [] }; callUI('calling'); FX.ringback(() => call?.state === 'calling');
   if (!(await send(id, { t: 'call' }))) endCall(false);
   call && (call.timer = setTimeout(() => { if (call?.state === 'calling') { toast('Pas de réponse.'); endCall(true); } }, 30000));
 };
 async function onCallSignal(id, d) {
   if (d.t === 'call') {
     if (call) { send(id, { t: 'call-busy' }); return; }
-    call = { id, state: 'ringing', pend: [] }; callUI('ringing'); navigator.vibrate?.([300, 200, 300, 200, 300]);
+    call = { id, state: 'ringing', pend: [] }; callUI('ringing'); FX.ring(30000, () => call?.state === 'ringing');
     call.timer = setTimeout(() => { if (call?.state === 'ringing') endCall(true); }, 30000);
     return;
   }
   if (!call || call.id !== id) return;
+  if (['call-busy', 'call-end'].includes(d.t)) FX.stopRing();
   if (d.t === 'call-busy') { toast('Ce joueur est déjà en appel.'); endCall(false); }
   else if (d.t === 'call-end') { toast('Appel terminé.'); endCall(false); }
   else if (d.t === 'call-acc' && call.state === 'calling') {
-    clearTimeout(call.timer); call.state = 'connecting'; callUI('connecting');
+    clearTimeout(call.timer); call.state = 'connecting'; callUI('connecting'); FX.stopRing();
     try { call.stream = await mic(); } catch { toast('Autorise le micro pour appeler.'); return endCall(true); }
     call.pc = makePC(id); call.stream.getTracks().forEach(t => call.pc.addTrack(t, call.stream));
     call.vtx = call.pc.addTransceiver('video', { direction: 'sendrecv' });
@@ -1668,7 +1675,7 @@ async function onCallSignal(id, d) {
 $('clAccept').onclick = async () => {
   if (!call || call.state !== 'ringing') return;
   $('callAudio').play().catch(() => {});
-  clearTimeout(call.timer); call.state = 'connecting'; callUI('connecting');
+  clearTimeout(call.timer); call.state = 'connecting'; callUI('connecting'); FX.stopRing();
   try { call.stream = await mic(); } catch { toast('Autorise le micro pour répondre.'); return endCall(true); }
   call.pc = makePC(call.id); call.stream.getTracks().forEach(t => call.pc.addTrack(t, call.stream));
   send(call.id, { t: 'call-acc' });
@@ -1692,7 +1699,7 @@ $('clCam').onclick = () => setCallCam(!call?.cam, call?.facing);
 $('clFlip').onclick = () => setCallCam(true, call?.facing === 'environment' ? 'user' : 'environment');
 $('clMute').onclick = () => { const t = call?.stream?.getAudioTracks()[0]; if (!t) return; t.enabled = !t.enabled; $('clMute').textContent = t.enabled ? 'MICRO' : 'MICRO COUPÉ'; };
 function endCall(notify) {
-  if (!call) return; const c = call; call = null; clearTimeout(c.timer);
+  FX.stopRing(); if (!call) return; const c = call; call = null; clearTimeout(c.timer);
   if (notify) send(c.id, { t: 'call-end' });
   try { c.pc?.close(); } catch {} c.stream?.getTracks().forEach(t => t.stop()); c.camTrack?.stop();
   $('clVideo').srcObject = null; $('clSelf').srcObject = null; $('clSelf').classList.remove('on'); $('clVidWrap').classList.remove('on'); $('clCar').style.display = '';
@@ -1716,8 +1723,8 @@ Live.on((topic, d) => { if (!topic.startsWith('p/')) return; const id = topic.sl
 function ask(car, title, txt, buttons) {
   $('akCar').innerHTML = car ? Cars.carSVG(car.car || 'compact', car.col || 'coral', 80) : ''; $('akTitle').textContent = title; $('akTxt').textContent = txt;
   $('akBtns').innerHTML = buttons.map((b, i) => `<button class="btn${b[2] ? ' ' + b[2] : ''}" data-ak="${i}">${b[0]}</button>`).join('');
-  $('akBtns').querySelectorAll('[data-ak]').forEach(btn => btn.onclick = () => { $('ovAsk').classList.remove('on'); buttons[+btn.dataset.ak][1](); });
-  $('ovAsk').classList.add('on'); navigator.vibrate?.(200);
+  $('akBtns').querySelectorAll('[data-ak]').forEach(btn => btn.onclick = () => { $('ovAsk').classList.remove('on'); FX.stopRing(); buttons[+btn.dataset.ak][1](); });
+  $('ovAsk').classList.add('on'); FX.buzz(200);
 }
 $('chFriend').onclick = async () => {
   const id = chatWith, c = convs.get(id); if (!c || c.st !== 'open') return;
@@ -1758,6 +1765,7 @@ async function onSocial(id, fk, d) {
       return;
     case 'gcall':
       if (!memberOf(d.cid) || gcall || call) return;
+      setTimeout(() => FX.ring(25000, () => $('ovAsk').classList.contains('on') && !gcall), 0);
       return ask(crews[d.cid].members[id], `Crew « ${crews[d.cid].name} »`, `${crews[d.cid].members[id].n} lance un appel ${d.video ? 'vidéo' : 'audio'}`, [
         ['AUDIO', () => joinGroup(d.cid, false), ''], ['VIDÉO', () => joinGroup(d.cid, true), 'warm'], ['REFUSER', () => {}, 'ghost']]);
     case 'gjoin':
@@ -1976,7 +1984,7 @@ function checkEvents() {
   const v = EVT[best.e.d.type];
   $('evAlert').style.display = 'flex'; $('evAlert').style.background = v.c;
   $('evAlert').innerHTML = `<span style="display:flex">${evIco(best.e.d.type, 22)}</span><div class="d" style="flex:1;font-size:15px;color:#fff">${v.approx ? 'ZONE DE CONTRÔLE' : v.n.toUpperCase()}</div><div class="d" style="font-size:15px;color:#fff">~${fmtD(Math.max(50, Math.ceil(best.dd / 50) * 50))}</div>`;
-  if (!evAlerted.has(best.e.d.id)) { evAlerted.add(best.e.d.id); navigator.vibrate?.(250); say(v.say[S.lang === 'en' ? 1 : 0]); }
+  if (!evAlerted.has(best.e.d.id)) { evAlerted.add(best.e.d.id); if (v.approx) { FX.zone(); setTimeout(() => say(line('zone')), 650); } else { FX.alert(); say(v.say[S.lang === 'en' ? 1 : 0]); } }
 }
 
 // ================= Rassemblements =================
@@ -2178,6 +2186,43 @@ Live.on((topic, d) => {
   if (key === rvOpen) renderReviews();
 });
 
+// ================= Sons et vibrations =================
+const FX = (() => {
+  let ac = null, ringT = null;
+  const ctx = () => { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch {} } if (ac?.state === 'suspended') ac.resume().catch(() => {}); return ac; };
+  // débloque le son sur iPhone au premier toucher
+  const unlock = () => { const a = ctx(); if (!a) return; const b = a.createBuffer(1, 1, 22050), s = a.createBufferSource(); s.buffer = b; s.connect(a.destination); s.start(0); };
+  addEventListener('pointerdown', unlock, { passive: true }); addEventListener('touchend', unlock, { passive: true });
+  function tone(f, t0, dur, type = 'sine', vol = .18, f2) {
+    const a = ctx(); if (!a || S.sound === false) return; const o = a.createOscillator(), g = a.createGain(), t = a.currentTime + t0;
+    o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .012); g.gain.exponentialRampToValueAtTime(.0008, t + dur);
+    o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + dur + .05);
+  }
+  // Vibrations : navigator.vibrate (Android) ; sur iPhone (iOS 18+), astuce du petit interrupteur qui déclenche le retour haptique
+  let sw = null;
+  function tick() { if (!sw) { sw = document.createElement('label'); sw.style.cssText = 'position:fixed;left:-99px;top:0;opacity:0;pointer-events:none'; sw.innerHTML = '<input type="checkbox" switch>'; document.body.appendChild(sw); } sw.click(); }
+  function buzz(pattern) {
+    if (S.vibe === false) return; const p = Array.isArray(pattern) ? pattern : [pattern];
+    if (navigator.vibrate) { navigator.vibrate(p); return; }
+    let t = 0; p.forEach((d, i) => { if (i % 2 === 0) for (let k = 0; k < Math.max(1, Math.round(d / 120)); k++) setTimeout(tick, t + k * 120); t += d; });
+  }
+  return {
+    buzz,
+    zone() { [0, .16, .32].forEach((t, i) => tone(880 + i * 220, t, .13, 'square', .09)); tone(1320, .5, .45, 'sawtooth', .07, 1760); buzz([220, 90, 220, 90, 450]); },
+    alert() { tone(740, 0, .14, 'triangle', .16); tone(990, .16, .22, 'triangle', .16); buzz([180, 80, 180]); },
+    msg() { tone(1046.5, 0, .16, 'sine', .16); tone(1568, .11, .28, 'sine', .14); buzz(60); },
+    ring(maxMs = 30000, until) {
+      this.stopRing(); const end = Date.now() + maxMs;
+      const once = () => { if (Date.now() > end || (until && !until())) return this.stopRing();
+        [0, .2].forEach(t0 => { [0, .05, .1, .15].forEach(d => { tone(1318.5, t0 + d * 2, .09, 'sine', .14); tone(1568, t0 + d * 2 + .05, .09, 'sine', .1); }); }); buzz([400, 200, 400]); };
+      once(); ringT = setInterval(once, 2200);
+    },
+    ringback(until) { this.stopRing(); const once = () => { if (until && !until()) return this.stopRing(); tone(440, 0, .9, 'sine', .07); tone(480, 0, .9, 'sine', .05); }; once(); ringT = setInterval(once, 3000); },
+    stopRing() { clearInterval(ringT); ringT = null; },
+  };
+})();
+
 // ================= Caméra embarquée (dashcam) =================
 const cam = { stream: null, facing: 'environment', rec: null, t0: 0, tm: null, raf: null };
 async function camOpen(facing) {
@@ -2349,7 +2394,7 @@ $('carFree').onclick = () => {
 // ================= 4. Messages lus à l'arrêt =================
 const quiet = [];
 const driving = () => S.quiet !== false && pos && (pos.speed || 0) * 3.6 > 10;
-function notify(text, speak) { if (driving()) { quiet.push(speak || text); return; } toast(text); }
+function notify(text, speak) { if (driving()) { quiet.push(speak || text); FX.buzz(60); return; } FX.msg(); toast(text); }
 let stillSince = 0;
 setInterval(() => {
   if (!quiet.length || !pos) return;
@@ -2598,6 +2643,9 @@ function renderSet() {
     $('vReset').onclick = () => { if (S.vp) delete S.vp[g]; saveS(); renderSet(); say(line('hello')); }; }
   seg('segZone', [['on', 'Activées'], ['off', 'Coupées']], S.zones ? 'on' : 'off', v => { S.zones = v === 'on'; });
   seg('segEv', [['on', 'Activées'], ['off', 'Coupées']], S.evAlerts === false ? 'off' : 'on', v => { S.evAlerts = v === 'on'; checkEvents(); });
+  seg('segSound', [['on', 'Activés'], ['off', 'Coupés']], S.sound === false ? 'off' : 'on', v => { S.sound = v === 'on'; if (S.sound) FX.msg(); });
+  seg('segVibe', [['on', 'Activées'], ['off', 'Coupées']], S.vibe === false ? 'off' : 'on', v => { S.vibe = v === 'on'; if (S.vibe) FX.buzz([150, 80, 150]); });
+  $('testFx').onclick = () => { FX.zone(); setTimeout(() => say(line('zone')), 650); };
   seg('segQuiet', [['on', 'Activé'], ['off', 'Coupé']], S.quiet === false ? 'off' : 'on', v => { S.quiet = v === 'on'; });
   seg('segAuto', [['on', 'Activé'], ['off', 'Coupé']], S.autoNight ? 'on' : 'off', v => { S.autoNight = v === 'on'; paintTheme(); });
   seg('segStream', [['off', 'Coupé'], ['theme', 'Thème'], ['green', 'Fond vert']], S.stream || 'off', v => { S.stream = v === 'off' ? false : v; applyStream(); if (S.stream) $('ovSet').classList.remove('on'); });
@@ -2661,7 +2709,7 @@ function onPos(p) {
   let near = null;
   if (S.zones) for (const c of cams) { const d = dist(pos.latitude, pos.longitude, c.lat, c.lng); if (d < 700 && Math.abs(adiff(bearing(pos.latitude, pos.longitude, c.lat, c.lng), heading)) < 50 && (!near || d < near.d)) near = { ...c, d }; }
   $('zone').style.display = near ? 'flex' : 'none';
-  if (near) { $('zoneD').textContent = '~' + fmtD(Math.max(100, Math.ceil(near.d / 100) * 100)); if (!alerted.has(near.id)) { alerted.add(near.id); say(line('zone')); navigator.vibrate?.(300); } }
+  if (near) { $('zoneD').textContent = '~' + fmtD(Math.max(100, Math.ceil(near.d / 100) * 100)); if (!alerted.has(near.id)) { alerted.add(near.id); FX.zone(); setTimeout(() => say(line('zone')), 650); } }
   // itinéraire
   if (route) { if (offRoute() && Date.now() - lastRoute > 8000) calcRoute(); else if (Date.now() - lastRoute > 60000) calcRoute(); }
   updateNav(); checkMonument(); drawMeFull(); trackMove(); checkDaily(); checkCrates(); liveTick(); checkEvents(); ecoTick(); loadWx();
