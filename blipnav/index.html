@@ -319,7 +319,7 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
     <b>Mode copilote</b>
     <button class="btn ghost" id="openCopilot" style="color:#fff;min-height:44px">INVITER UN COPILOTE (QR CODE)</button>
     <div class="muted">Ton passager scanne le code : depuis son téléphone, il choisit la destination et fait les signalements pour toi.</div>
-    <b>Services en direct (clés gratuites)</b>
+    <b>Services en direct (clés perso, facultatif)</b>
     <div class="muted">Trafic en temps réel : crée une clé gratuite sur developer.tomtom.com. Webcams du monde dans l'appli : crée une clé gratuite sur api.windy.com/keys (type « Webcams API »). Marque et valeur des voitures scannées : clé gratuite sur aistudio.google.com (« Get API key »). Colle-les ici : elles restent sur ton téléphone.</div>
     <input id="kTomtom" placeholder="Clé TomTom (trafic)" autocomplete="off" autocapitalize="off" style="min-height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;padding:0 12px;font-size:16px">
     <input id="kGemini" placeholder="Clé Google AI Studio (scanner : marque, modèle, valeur)" autocomplete="off" autocapitalize="off" style="min-height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;padding:0 12px;font-size:16px">
@@ -2275,7 +2275,7 @@ async function scanVehicle() {
   $('scanFx').classList.add('on'); FX.buzz(40);
   const tStart = Date.now(); let res = null, err = false;
   const big = document.createElement('canvas'); big.width = vw; big.height = vh; big.getContext('2d').drawImage(v, 0, 0);
-  const gP = S.geminiKey ? geminiCar(big) : Promise.resolve(null);
+  const gP = S.geminiKey ? geminiCar(big) : CFG.scanProxy ? proxyCar(big) : Promise.resolve(null);
   try { const net = await getNet(); res = spotOf(await net.classify(cv, 5)); } catch { err = true; }
   const g0 = await gP; if (g0 && g0.vehicule !== false && g0.marque) { err = false; res = res || { key: 'sports car', p: .9 }; res.g = g0; }
   await new Promise(r => setTimeout(r, Math.max(0, 1600 - (Date.now() - tStart))));
@@ -2335,6 +2335,14 @@ Prix en euros, marché français, estimation indicative. Ne lis JAMAIS la plaque
   }
   return null;
 }
+async function proxyCar(cv) {
+  const t = document.createElement('canvas'), W = 640, H = Math.round(640 * cv.height / cv.width); t.width = W; t.height = H; t.getContext('2d').drawImage(cv, 0, 0, W, H);
+  try {
+    const r = await fetch(CFG.scanProxy, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image: t.toDataURL('image/jpeg', .8).split(',')[1], uid: Live.id }) });
+    if (r.status === 429) { toast('Trop de scans pour aujourd’hui, réessaie demain.'); return null; }
+    return r.ok ? await r.json() : null;
+  } catch { return null; }
+}
 function showValue(neuf, occ, fact) {
   const parts = [];
   if (Array.isArray(neuf) && neuf[1]) parts.push(`Neuf : ${eur(neuf[0] / 1000)} – ${eur(neuf[1] / 1000)}`);
@@ -2392,20 +2400,26 @@ const FX = (() => {
   };
 })();
 
+// ================= Clés partagées (pour tous les utilisateurs) =================
+// TomTom et Windy : clés publiques prévues pour le web, limitées au domaine socrate78.github.io.
+// Le scanner passe par un relais Cloudflare qui garde la clé Google secrète (jamais dans ce code).
+const CFG = { tomtom: '', windy: '', scanProxy: '' };
+const KEY = { tomtom: () => S.tomtomKey || CFG.tomtom, windy: () => S.windyKey || CFG.windy };
+
 // ================= Trafic en temps réel (TomTom) =================
 function setTraffic(m) {
-  if (!m?._ready) return; const on = S.traffic && S.tomtomKey;
+  if (!m?._ready) return; const on = S.traffic !== false && KEY.tomtom();
   if (m.getLayer('traffic')) m.removeLayer('traffic'); if (m.getSource('traffic')) m.removeSource('traffic');
   if (!on) return;
-  m.addSource('traffic', { type: 'raster', tileSize: 256, attribution: 'Trafic © TomTom', tiles: [`https://api.tomtom.com/traffic/map/4/tile/flow/relative0/{z}/{x}/{y}.png?key=${encodeURIComponent(S.tomtomKey)}&tileSize=256&thickness=8`] });
+  m.addSource('traffic', { type: 'raster', tileSize: 256, attribution: 'Trafic © TomTom', tiles: [`https://api.tomtom.com/traffic/map/4/tile/flow/relative0/{z}/{x}/{y}.png?key=${encodeURIComponent(KEY.tomtom())}&tileSize=256&thickness=8`] });
   const before = m.getLayer('road-names') ? 'road-names' : undefined;
   m.addLayer({ id: 'traffic', type: 'raster', source: 'traffic', paint: { 'raster-opacity': .9 } }, before);
 }
-function trafficUI() { $('tglTraffic').style.background = S.traffic && S.tomtomKey ? '#FF5F6D' : ''; }
+function trafficUI() { $('tglTraffic').style.background = S.traffic !== false && KEY.tomtom() ? '#FF5F6D' : ''; }
 $('tglTraffic').onclick = () => {
-  if (!S.tomtomKey) { toast('Ajoute ta clé TomTom gratuite dans Réglages > Services en direct.'); return; }
-  S.traffic = !S.traffic; saveS(); setTraffic(fmap); setTraffic(rmap); trafficUI();
-  notif('🚦', S.traffic ? 'Trafic affiché' : 'Trafic masqué', S.traffic ? 'Vert fluide · orange ralenti · rouge bouché' : '', '#FF5F6D', false);
+  if (!KEY.tomtom()) { toast('Trafic bientôt disponible.'); return; }
+  S.traffic = S.traffic === false; saveS(); setTraffic(fmap); setTraffic(rmap); trafficUI();
+  notif('🚦', S.traffic !== false ? 'Trafic affiché' : 'Trafic masqué', S.traffic !== false ? 'Vert fluide · orange ralenti · rouge bouché' : '', '#FF5F6D', false);
 };
 $('kSave').onclick = () => {
   S.tomtomKey = $('kTomtom').value.trim() || null; S.windyKey = $('kWindy').value.trim() || null; S.geminiKey = $('kGemini').value.trim() || null;
@@ -2416,10 +2430,10 @@ $('kSave').onclick = () => {
 // ================= Webcams du monde dans l'appli (Windy Webcams API) =================
 const wcams = new Map(); let wcOn = false, wcT = null;
 async function loadWebcams() {
-  if (!wcOn || !fmap || !S.windyKey) return;
+  if (!wcOn || !fmap || !KEY.windy()) return;
   const c = fmap.getCenter(), b = fmap.getBounds(), r = Math.min(250, Math.max(5, Math.round(dist(c.lat, c.lng, b.getNorth(), b.getEast()) / 1000)));
   let j; try {
-    const res = await fetch(`https://api.windy.com/webcams/api/v3/webcams?nearby=${c.lat.toFixed(4)},${c.lng.toFixed(4)},${r}&limit=50&include=images,location,player,urls&lang=fr`, { headers: { 'x-windy-api-key': S.windyKey } });
+    const res = await fetch(`https://api.windy.com/webcams/api/v3/webcams?nearby=${c.lat.toFixed(4)},${c.lng.toFixed(4)},${r}&limit=50&include=images,location,player,urls&lang=fr`, { headers: { 'x-windy-api-key': KEY.windy() } });
     if (res.status === 401 || res.status === 403) { toast('Clé Windy refusée : vérifie-la dans les Réglages.'); return; }
     j = await res.json();
   } catch { return toast('Webcams indisponibles pour le moment.'); }
@@ -2449,7 +2463,7 @@ function webcamsToggle() {
 
 // ================= Webcams publiques autour du point regardé =================
 $('openCams').onclick = async () => {
-  if (S.windyKey) return webcamsToggle();
+  if (KEY.windy()) return webcamsToggle();
   const c = fmap ? fmap.getCenter() : { lat: pos?.latitude || 48.85, lng: pos?.longitude || 2.35 }, z = Math.round(fmap?.getZoom() || 11);
   let city = '';
   try { const j = await getJSON(`https://photon.komoot.io/reverse?lat=${c.lat}&lon=${c.lng}&lang=fr`); const p = j.features?.[0]?.properties || {}; city = p.city || p.town || p.village || p.county || p.state || ''; } catch {}
