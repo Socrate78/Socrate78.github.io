@@ -60,6 +60,8 @@ label.f{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:70
 .theme{border-radius:16px;padding:10px;border:2px solid transparent;background:var(--panel);text-align:left}
 .theme.sel{border-color:#fff}
 .swatch{height:64px;border-radius:12px;margin-bottom:8px}
+.other{display:flex;flex-direction:column;align-items:center;pointer-events:none}.other span{margin-top:2px;background:rgba(0,0,0,.75);color:#fff;font:700 10px Inter,system-ui;padding:1px 6px;border-radius:99px;white-space:nowrap}
+.seg{display:flex;gap:6px}.seg button{flex:1;min-height:44px;border-radius:12px;border:1.5px solid rgba(255,255,255,.2);background:var(--panel);font-weight:700}.seg button.sel{border-color:var(--route);color:var(--route)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -148,7 +150,8 @@ label.f{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:70
   </div>
   <div class="pop" id="gPop" style="opacity:0">+100</div>
   <div class="hud bot">
-    <div class="row" style="justify-content:flex-end"><button class="btn ghost" id="g3d" style="flex:none;min-height:44px;min-width:56px">3D</button><button class="btn ghost" id="gCenter" style="flex:none;min-height:44px">RECENTRER</button></div>
+    <div class="pn" id="gCrew" style="display:none;padding:10px 14px"></div>
+    <div class="row" style="justify-content:flex-end"><button class="btn ghost" id="gCrewBtn" style="flex:none;min-height:44px">CREW : OFF</button><button class="btn ghost" id="g3d" style="flex:none;min-height:44px;min-width:56px">3D</button><button class="btn ghost" id="gCenter" style="flex:none;min-height:44px">RECENTRER</button></div>
     <div id="gAction" style="display:flex"></div>
   </div>
 </section>
@@ -193,6 +196,10 @@ label.f{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:70
 <div class="overlay" id="ovThemes"><div class="sheet stack">
   <div class="d" style="font-size:26px;text-align:center">Thèmes</div>
   <div id="themeGrid" style="display:grid;grid-template-columns:1fr 1fr;gap:12px"></div>
+  <div class="d" style="font-size:20px;text-align:center;margin-top:6px">Voix</div>
+  <div class="seg" id="vGuide"></div>
+  <div class="seg" id="vLang"></div>
+  <div class="muted" style="text-align:center">Mêmes voix que BlipNav. Pas de son ? Coupe le mode silencieux de l'iPhone.</div>
   <button class="btn ghost" data-close="ovThemes">FERMER</button>
 </div></div>
 
@@ -215,6 +222,10 @@ label.f{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:70
 <div class="toast" id="toast"></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script src="../shared/cars.js"></script>
+<script src="../shared/live.js"></script>
+<script src="../shared/voice.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
 {
@@ -267,7 +278,7 @@ function renderThemes() {
     </button>`).join('');
   $('themeGrid').querySelectorAll('[data-theme]').forEach(b => b.onclick = () => { applyTheme(b.dataset.theme); renderThemes(); });
 }
-$('openThemes').onclick = () => { renderThemes(); open('ovThemes'); };
+$('openThemes').onclick = () => { renderThemes(); renderVoiceSeg(); open('ovThemes'); };
 applyTheme(themeId);
 
 // ---------- Données ----------
@@ -444,7 +455,7 @@ const htmlMarker = (html, ll, anchor = 'center') => { const el = document.create
 const currentTheme = () => themeId;
 const is3D = () => store.get('bq.3d', true);
 const kindHTML = k => `<div class="blip" style="background:${KINDS[k].color};box-shadow:0 0 14px ${KINDS[k].color}">${ico(k, 18, 'var(--ink)')}</div>`;
-const playerHTML = deg => `<div class="player"><svg width="28" height="34" viewBox="0 0 26 32" style="transform:rotate(${deg || 0}deg)"><path d="M13 1L25 31 13 23 1 31z" fill="#fff" style="stroke:var(--accent)" stroke-width="2.6" stroke-linejoin="round"/></svg></div>`;
+const playerHTML = deg => { const [car, col] = myCarInfo(); return `<div class="player">${Cars.carSVG(car, col, 40, deg || 0, getComputedStyle(document.documentElement).getPropertyValue('--accent').trim())}</div>`; };
 const kindColor = k => getComputedStyle(document.documentElement).getPropertyValue(KINDS[k].color.slice(4, -1)).trim();
 
 // ---------- Éditeur ----------
@@ -556,10 +567,75 @@ $('shSend').onclick = async () => {
 };
 $('shCopy').onclick = async () => { try { await navigator.clipboard.writeText(shareUrl); toast('Lien copié !'); } catch { prompt('Copie ce lien :', shareUrl); } };
 
+// ---------- Voix (Maya / Kenzo) ----------
+const VL = {
+  start: { maya: [["Le coup « {n} » commence… je suis avec toi. Première étape : {s}.", "C'est parti pour « {n} ». Reste concentré, et suis-moi. Étape un : {s}."], ["The heist « {n} » begins… I'm with you. First step: {s}.", "Here we go, « {n} ». Stay focused and follow me. Step one: {s}."]],
+           kenzo: [["Le coup « {n} » commence. Première étape : {s}. On lâche rien."], ["The heist « {n} » begins. First step: {s}. Stay sharp."]] },
+  next: { maya: [["Joli. Étape suivante : {s}.", "Bien joué… maintenant : {s}.", "Tu me plais quand tu vas vite. Prochaine étape : {s}."], ["Nice. Next step: {s}.", "Well done… now: {s}.", "I like it when you move fast. Next: {s}."]],
+          kenzo: [["Propre. Étape suivante : {s}.", "Validé. Maintenant : {s}."], ["Clean. Next step: {s}.", "Done. Now: {s}."]] },
+  zone: { maya: [["Tu y es presque… c'est ici.", "On y est. À toi de jouer."], ["You're almost there… it's here.", "We're here. Your move."]],
+          kenzo: [["Zone atteinte. À toi."], ["You're in the zone. Your move."]] },
+  five: { maya: [["Plus que cinq minutes… dépêche-toi pour moi.", "Cinq minutes. Je compte sur toi."], ["Five minutes left… hurry, for me.", "Five minutes. I'm counting on you."]],
+          kenzo: [["Cinq minutes. Accélère."], ["Five minutes. Move it."]] },
+  wrong: { maya: [["Mauvais code… essaie encore.", "Raté. Concentre-toi."], ["Wrong code… try again.", "Missed. Focus."]],
+           kenzo: [["Mauvais code."], ["Wrong code."]] },
+  win: { maya: [["Coup réussi… {p} points. Je savais que tu étais fait pour ça.", "Le butin est à toi. {p} points. Impressionnant."], ["Heist complete… {p} points. I knew you were made for this.", "The loot is yours. {p} points. Impressive."]],
+         kenzo: [["Coup réussi. {p} points. Respect."], ["Heist complete. {p} points. Respect."]] },
+  fail: { maya: [["Le temps est écoulé… on retentera, toi et moi.", "Raté pour cette fois. Je ne t'en veux pas."], ["Time's up… we'll try again, you and me.", "Missed this time. I'm not mad."]],
+          kenzo: [["Temps écoulé. On recommence."], ["Time's up. Run it back."]] }
+};
+const vsay = (k, v) => Voice.say(Voice.line(VL[k], v));
+const stepName = s => s.title || KINDS[s.kind].long;
+function renderVoiceSeg() {
+  const st = Voice.settings(), seg = (id, opts, cur, fn) => { $(id).innerHTML = opts.map(([v, l]) => `<button class="${cur === v ? 'sel' : ''}" data-v="${v}">${l}</button>`).join('');
+    $(id).querySelectorAll('[data-v]').forEach(b => b.onclick = () => { fn(b.dataset.v); renderVoiceSeg(); }); };
+  seg('vGuide', [['maya', 'Maya'], ['kenzo', 'Kenzo']], st.guide === 'kenzo' ? 'kenzo' : 'maya', v => { const x = Voice.settings(); x.guide = v; Voice.save(x); vsay('next', { s: 'test' }); });
+  seg('vLang', [['fr', 'Français'], ['en', 'English'], ['off', 'Muet']], st.lang || 'fr', v => { const x = Voice.settings(); x.lang = v; Voice.save(x); });
+}
+
+// ---------- Crew en direct ----------
+const crew = new Map();
+let crewOn = false, crewTopic = '', crewLastPub = 0;
+const myName = () => (store.get('bq.author', '') || (() => { try { return JSON.parse(localStorage.getItem('bn.profile')).name; } catch { return ''; } })() || 'Joueur').slice(0, 16);
+const myCarInfo = () => { try { const p = JSON.parse(localStorage.getItem('bn.profile')) || {}; return [p.car || 'compact', p.color || 'coral']; } catch { return ['compact', 'coral']; } };
+function planKey(p) { let h = 0; for (const c of p.name + JSON.stringify(p.steps.map(s => [s.lat.toFixed(5), s.lng.toFixed(5)]))) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h.toString(36); }
+const crewHTML = d => `<div class="other">${Cars.carSVG(Live.clean(d.car, 10) || 'compact', Live.clean(d.col, 10) || 'coral', 30)}<span>${Live.clean(d.n, 16)} · étape ${Math.max(1, Math.min(99, (+d.i || 0) + 1))}</span></div>`;
+function setCrew(on) {
+  crewOn = on; $('gCrewBtn').textContent = on ? 'CREW : ON' : 'CREW : OFF';
+  if (on && G) { crewTopic = 'bq/' + planKey(G.plan); Live.setSubs([crewTopic]); toast('Crew en direct : ton crew voit ta position pendant ce coup.'); }
+  else { Live.setSubs([]); for (const o of crew.values()) o.m?.remove(); crew.clear(); }
+  renderCrew(); crewPub(true);
+}
+function crewPub(force) {
+  if (!crewOn || !G || !pos) return;
+  const now = Date.now(); if (!Live.connected || (!force && now - crewLastPub < 3000)) return; crewLastPub = now;
+  const [car, col] = myCarInfo();
+  Live.pub(crewTopic, { id: Live.id, n: myName(), car, col, i: G.i, e: G.earned, done: G.over ? 1 : 0, lat: +pos.latitude.toFixed(5), lng: +pos.longitude.toFixed(5), t: now });
+}
+function renderCrew() {
+  if (!crewOn || !G) { $('gCrew').style.display = 'none'; return; }
+  const me = { n: myName() + ' (toi)', i: G.i, e: G.earned, me: true };
+  const list = [me, ...[...crew.values()].map(o => o.d)].sort((a, b) => (b.i - a.i) || (b.e - a.e)).slice(0, 4);
+  $('gCrew').style.display = 'block';
+  $('gCrew').innerHTML = list.map((d, k) => `<div class="row" style="justify-content:space-between;font-size:13px;font-weight:700;padding:2px 0"><span style="${d.me ? 'color:var(--warm)' : ''}">${k + 1}. ${esc(Live.clean(d.n, 22))}</span><span class="muted">étape ${Math.min(G.plan.steps.length, (+d.i || 0) + (d.done ? 0 : 1))}/${G.plan.steps.length} · ${+d.e || 0} pts</span></div>`).join('')
+    + (crew.size ? '' : '<div class="muted">En attente de ton crew… Envoie-leur le même plan.</div>');
+}
+Live.on((topic, d) => {
+  if (!crewOn || topic !== crewTopic || d.id === Live.id || !isFinite(+d.lat)) return;
+  const id = Live.clean(d.id, 16); let o = crew.get(id); if (!o) { o = {}; crew.set(id, o); toast(`${Live.clean(d.n, 16)} a rejoint le coup !`); }
+  o.d = d; o.seen = Date.now();
+  if (gMap) { if (!o.m) o.m = htmlMarker(crewHTML(d), [+d.lng, +d.lat]).addTo(gMap); else { o.m.setLngLat([+d.lng, +d.lat]); o.m.getElement().innerHTML = crewHTML(d); } }
+  renderCrew();
+});
+setInterval(() => { const now = Date.now(); for (const [id, o] of crew) if (now - o.seen > 30000) { o.m?.remove(); crew.delete(id); } if (crewOn) renderCrew(); }, 5000);
+$('gCrewBtn').onclick = () => setCrew(!crewOn);
+
 // ---------- Partie ----------
 let G = null, gMap = null, gStepLayer = null, gPlayer = null, gTick = null, wake = null, followMe = true;
 function startGame(plan) {
-  G = { plan, i: 0, start: Date.now(), earned: 0, bonus: 0, over: false, timedOut: false, paused: false };
+  G = { plan, i: 0, start: Date.now(), earned: 0, bonus: 0, over: false, timedOut: false, paused: false, five: false, inZone: -1 };
+  Voice.load(); vsay('start', { n: plan.name, s: stepName(plan.steps[0]) });   // dans le geste du doigt (iOS)
+  if (crewOn) setCrew(true);
   show('game'); startGPS();
   setTimeout(() => {
     const s = plan.steps[0], c = pos ? [pos.longitude, pos.latitude] : [s.lng, s.lat];
@@ -581,6 +657,8 @@ function tick() {
   const r = remaining();
   $('gTimer').textContent = clock(r);
   $('gTimer').style.color = r < 300 ? '#FF8A8A' : '#fff';
+  if (r < 300 && !G.five && G.plan.time > 6) { G.five = true; vsay('five'); }
+  crewPub(false);
   if (r <= 0) finish(true);
 }
 function drawStep() {
@@ -617,7 +695,7 @@ function act() {
 $('photoIn').onchange = e => { if (e.target.files && e.target.files[0]) complete(); e.target.value = ''; };
 $('rdOk').onclick = () => {
   if (norm($('rdA').value) === norm(cur().answer)) { close('ovRiddle'); complete(); }
-  else { $('rdErr').style.display = ''; navigator.vibrate?.(200); }
+  else { $('rdErr').style.display = ''; navigator.vibrate?.(200); vsay('wrong'); }
 };
 $('rdA').onkeydown = e => { if (e.key === 'Enter') $('rdOk').click(); };
 function complete() {
@@ -625,7 +703,8 @@ function complete() {
   G.earned += s.points; G.i++;
   navigator.vibrate?.([80, 40, 120]);
   const p = $('gPop'); p.textContent = '+' + s.points; p.style.opacity = 1; setTimeout(() => p.style.opacity = 0, 1400);
-  if (G.i >= G.plan.steps.length) finish(false); else drawStep();
+  if (G.i >= G.plan.steps.length) finish(false); else { drawStep(); vsay('next', { s: stepName(cur()) }); }
+  crewPub(true);
 }
 function finish(timedOut) {
   if (!G || G.over) return;
@@ -642,6 +721,8 @@ function finish(timedOut) {
     ['Record du plan', total > prev ? '<span style="color:var(--warm)">Nouveau !</span>' : prev + ' pts']]
     .map(([a, b]) => `<div class="row" style="justify-content:space-between;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.1);font-weight:700"><span>${a}</span><span>${b}</span></div>`).join('');
   G.shareText = `J'ai raflé ${total} pts sur « ${G.plan.name} » en ${clock(secs)} dans Braquage IRL. Tu fais mieux ?`;
+  vsay(success ? 'win' : 'fail', { p: total });
+  crewPub(true);
   close('ovPause'); renderHome(); show('end');
 }
 $('gQuit').onclick = () => confirmBox('Abandonner le coup ?', () => finish(true));
@@ -666,6 +747,8 @@ onPos = () => {
   $('ovPause').classList.toggle('on', fast);
   if (fast) return;
   const s = cur();
+  if (s && inRange() && G.inZone !== G.i) { G.inZone = G.i; if (s.kind !== 'reach') vsay('zone'); }
+  crewPub(false);
   if (s && s.kind === 'reach' && inRange()) complete(); else renderCard();
 };
 

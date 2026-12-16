@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BlipNav – overlay de stream</title>
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Inter:wght@600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<style>
+html,body{margin:0;height:100%;background:transparent;overflow:hidden;font-family:Inter,system-ui,sans-serif;color:#fff}
+body.preview{background:#333}
+#wrap{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+#radar{position:relative;width:min(92vw,92vh);aspect-ratio:1;border-radius:50%;padding:2.2%;background:conic-gradient(#FFC46B,#FF5F6D,#C04BD9,#2EF2D0,#FFC46B);box-shadow:0 0 30px rgba(255,95,109,.6)}
+#clip{position:relative;width:100%;height:100%;border-radius:50%;overflow:hidden;background:#1b1535}
+#map{position:absolute;inset:0}
+.maplibregl-ctrl-attrib{display:none}
+#me{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5}
+#spd{position:absolute;right:2%;bottom:2%;z-index:6;width:26%;aspect-ratio:1;border-radius:50%;background:rgba(18,14,38,.9);border:3px solid #fff;display:flex;flex-direction:column;align-items:center;justify-content:center}
+#spd b{font:400 clamp(20px,7vmin,64px) Bungee,system-ui;line-height:1}#spd i{font-style:normal;font-size:clamp(9px,2.2vmin,18px);font-weight:800;color:#FFC46B}
+#tag{position:absolute;left:2%;bottom:4%;z-index:6;background:rgba(18,14,38,.9);border-radius:14px;padding:6px 12px;font:800 clamp(10px,2.6vmin,22px) Inter,system-ui}
+#tag span{color:#FFC46B;font-family:Bungee,system-ui;font-weight:400}
+#nav{position:absolute;left:50%;top:3%;transform:translateX(-50%);z-index:6;background:rgba(18,14,38,.92);border-radius:14px;padding:6px 14px;font:700 clamp(10px,2.6vmin,22px) Inter,system-ui;white-space:nowrap;max-width:80%;overflow:hidden;text-overflow:ellipsis;display:none}
+#wait{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;z-index:8;font:700 clamp(12px,3vmin,24px) Inter,system-ui;text-align:center;padding:20%;background:rgba(18,14,38,.75);border-radius:50%}
+</style>
+</head>
+<body>
+<div id="wrap"><div id="radar"><div id="clip"><div id="map"></div><div id="me"></div><div id="wait">En attente de BlipNav…<br>Ouvre l'appli et active « Overlay de stream ».</div></div>
+<div id="nav"></div><div id="spd"><b id="kmh">0</b><i>KM/H</i></div><div id="tag"><span id="lvl">NIV 1</span> <span id="name" style="font-family:Inter;color:#fff"></span></div></div></div>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script src="../shared/cars.js"></script>
+<script src="../shared/live.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const THEMES = {
+  sunset: { name: 'Coucher de soleil', warm: '#FFC46B', accent: '#FF5F6D', route: '#2EF2D0', third: '#C04BD9', ink: '#2A0F1F', panel: 'rgba(22,12,38,.86)',
+    sky: 'linear-gradient(180deg,#FFA24C 0%,#FF5F6D 24%,#7A2E6E 50%,#1B1535 74%,#120E26 100%)', tiles: 'brightness(.6) invert(1) contrast(3) hue-rotate(200deg) saturate(.3) brightness(.7) sepia(.3) hue-rotate(250deg) saturate(2.5)' },
+  neon: { name: 'Néon de nuit', warm: '#FFB300', accent: '#FF2D95', route: '#00E5FF', third: '#7C4DFF', ink: '#0A0A12', panel: 'rgba(11,11,20,.88)',
+    sky: 'linear-gradient(180deg,#0A0A12,#0F0F1E 40%,#1A0B24 75%,#0A0A12)', tiles: 'brightness(.6) invert(1) contrast(3) hue-rotate(200deg) saturate(.3) brightness(.65) sepia(.25) hue-rotate(190deg) saturate(2)' },
+  lagoon: { name: 'Lagon', warm: '#FFD166', accent: '#FF7B54', route: '#06D6A0', third: '#118AB2', ink: '#062F3D', panel: 'rgba(6,52,70,.86)',
+    sky: 'linear-gradient(180deg,#7FDBFF,#39C3D6 25%,#118AB2 50%,#0B5C7A 75%,#073B4C)', tiles: 'brightness(.6) invert(1) contrast(3) hue-rotate(200deg) saturate(.3) brightness(.75) sepia(.3) hue-rotate(140deg) saturate(2)' },
+  chrome: { name: 'Chrome', warm: '#E6E6E6', accent: '#FFFFFF', route: '#FFFFFF', third: '#9A9A9A', ink: '#000000', panel: 'rgba(17,17,17,.88)',
+    sky: 'linear-gradient(180deg,#2B2B2B,#1A1A1A 40%,#0A0A0A 80%,#000)', tiles: 'brightness(.6) invert(1) contrast(3) hue-rotate(200deg) saturate(.3) grayscale(1) brightness(.7)' }
+};
+let theme = 'sunset';
+const currentTheme = () => theme;
+const is3D = () => true;
+// ================= Carte vectorielle (MapLibre + OpenFreeMap, sans clé) =================
+const MAPCOL = {
+  sunset: { land: '#2a1f3d', park: '#1f4a3a', water: '#0E5A6B', road: '#4f3e6a', major: '#7a5fa3', bld: '#46336a', label: '#F2E6FF', halo: '#2a1f3d' },
+  neon:   { land: '#0d0d18', park: '#0f2a1e', water: '#062433', road: '#26263e', major: '#3a3a66', bld: '#1d1d34', label: '#9adfff', halo: '#0d0d18' },
+  lagoon: { land: '#0b3a4a', park: '#11624f', water: '#0a5d86', road: '#1f6273', major: '#2f8ea0', bld: '#155566', label: '#E6FBFF', halo: '#0b3a4a' },
+  chrome: { land: '#151515', park: '#1f1f1f', water: '#0a0a0a', road: '#363636', major: '#555555', bld: '#2a2a2a', label: '#e0e0e0', halo: '#151515' }
+};
+const NOT = list => ['!', ['match', ['get', 'class'], list, true, false]];
+const W = (a, b, c) => ['interpolate', ['exponential', 1.5], ['zoom'], 12, ['match', ['get', 'class'], ['motorway', 'trunk'], a[0], ['primary', 'secondary'], b[0], c[0]], 18, ['match', ['get', 'class'], ['motorway', 'trunk'], a[1], ['primary', 'secondary'], b[1], c[1]]];
+function mapStyle(themeId) {
+  const c = MAPCOL[themeId] || MAPCOL.sunset;
+  const roadFilter = ['all', NOT(['path', 'track', 'rail', 'transit', 'ferry', 'aerialway', 'bridge', 'pier'])];
+  return {
+    version: 8,
+    glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
+    sources: { omt: { type: 'vector', url: 'https://tiles.openfreemap.org/planet' } },
+    layers: [
+      { id: 'bg', type: 'background', paint: { 'background-color': c.land } },
+      { id: 'park', type: 'fill', source: 'omt', 'source-layer': 'park', paint: { 'fill-color': c.park } },
+      { id: 'green', type: 'fill', source: 'omt', 'source-layer': 'landcover', filter: ['match', ['get', 'class'], ['grass', 'wood', 'farmland'], true, false], paint: { 'fill-color': c.park, 'fill-opacity': .6 } },
+      { id: 'water', type: 'fill', source: 'omt', 'source-layer': 'water', paint: { 'fill-color': c.water } },
+      { id: 'paths', type: 'line', source: 'omt', 'source-layer': 'transportation', minzoom: 15, filter: ['match', ['get', 'class'], ['path', 'track'], true, false], paint: { 'line-color': c.road, 'line-width': 1, 'line-dasharray': [2, 2] } },
+      { id: 'roads', type: 'line', source: 'omt', 'source-layer': 'transportation', filter: roadFilter, layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': ['match', ['get', 'class'], ['motorway', 'trunk', 'primary'], c.major, c.road], 'line-width': W([2, 26], [1.5, 20], [.6, 12]) } },
+      { id: 'bld2d', type: 'fill', source: 'omt', 'source-layer': 'building', minzoom: 14, paint: { 'fill-color': c.bld, 'fill-opacity': .9 } },
+      { id: 'bld3d', type: 'fill-extrusion', source: 'omt', 'source-layer': 'building', minzoom: 14,
+        paint: { 'fill-extrusion-color': c.bld, 'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 8], 'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0], 'fill-extrusion-opacity': .92 } },
+      { id: 'route-glow', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#2EF2D0', 'line-width': 18, 'line-opacity': .3 } },
+      { id: 'route', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#2EF2D0', 'line-width': 7 } },
+      { id: 'zone-fill', type: 'fill', source: 'zone', paint: { 'fill-color': '#C04BD9', 'fill-opacity': .22 } },
+      { id: 'zone-line', type: 'line', source: 'zone', paint: { 'line-color': '#C04BD9', 'line-width': 3 } },
+      { id: 'road-names', type: 'symbol', source: 'omt', 'source-layer': 'transportation_name', minzoom: 14,
+        layout: { 'symbol-placement': 'line', 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': 12 },
+        paint: { 'text-color': c.label, 'text-halo-color': c.halo, 'text-halo-width': 1.5 } },
+      { id: 'places', type: 'symbol', source: 'omt', 'source-layer': 'place', filter: ['match', ['get', 'class'], ['city', 'town', 'village', 'suburb', 'neighbourhood'], true, false],
+        layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-size': 13, 'text-transform': 'uppercase', 'text-letter-spacing': .08 },
+        paint: { 'text-color': c.label, 'text-halo-color': c.halo, 'text-halo-width': 2 } }
+    ].map(l => (l.source === 'route' || l.source === 'zone') ? l : l)
+  };
+}
+const EMPTY = { type: 'FeatureCollection', features: [] };
+function newMap(el, opts = {}) {
+  const st = mapStyle(currentTheme());
+  st.sources.route = { type: 'geojson', data: EMPTY };
+  st.sources.zone = { type: 'geojson', data: EMPTY };
+  const m = new maplibregl.Map({ container: el, style: st, center: opts.center || [2.3522, 48.8566], zoom: opts.zoom || 16, pitch: opts.pitch || 0,
+    attributionControl: opts.attribution === false ? false : { compact: true, customAttribution: '© OpenStreetMap · OpenFreeMap' },
+    interactive: opts.interactive !== false, dragRotate: false, pitchWithRotate: false, maxPitch: 70 });
+  m.touchZoomRotate?.disableRotation?.();
+  m.once('style.load', () => { m._ready = true; set3D(m, is3D()); themeMap(m); (m._onReady || []).forEach(f => f()); });
+  return m;
+}
+const whenReady = (m, f) => m._ready ? f() : (m._onReady = [...(m._onReady || []), f]);
+function themeMap(m) {
+  if (!m || !m._ready) return;
+  const c = MAPCOL[currentTheme()] || MAPCOL.sunset, css = k => getComputedStyle(document.documentElement).getPropertyValue('--' + k).trim();
+  const P = (id, k, v) => { try { m.setPaintProperty(id, k, v); } catch {} };
+  P('bg', 'background-color', c.land); P('park', 'fill-color', c.park); P('green', 'fill-color', c.park); P('water', 'fill-color', c.water);
+  P('paths', 'line-color', c.road); P('roads', 'line-color', ['match', ['get', 'class'], ['motorway', 'trunk', 'primary'], c.major, c.road]);
+  P('bld2d', 'fill-color', c.bld); P('bld3d', 'fill-extrusion-color', c.bld);
+  for (const id of ['road-names', 'places']) { P(id, 'text-color', c.label); P(id, 'text-halo-color', c.halo); }
+  P('route', 'line-color', css('route')); P('route-glow', 'line-color', css('route'));
+}
+function set3D(m, on) {
+  if (!m || !m._ready) return;
+  try { m.setLayoutProperty('bld3d', 'visibility', on ? 'visible' : 'none'); m.setLayoutProperty('bld2d', 'visibility', on ? 'none' : 'visible'); } catch {}
+}
+function circleGeo(lat, lng, r, col) {
+  const pts = [], k = 1 / (111320 * Math.cos(lat * Math.PI / 180));
+  for (let i = 0; i <= 64; i++) { const a = i / 64 * 2 * Math.PI; pts.push([lng + Math.sin(a) * r * k, lat + Math.cos(a) * r / 110540]); }
+  return { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [pts] } }] };
+}
+function setZone(m, lat, lng, r, color) {
+  whenReady(m, () => { m.getSource('zone').setData(lat == null ? EMPTY : circleGeo(lat, lng, r)); if (color) { m.setPaintProperty('zone-fill', 'fill-color', color); m.setPaintProperty('zone-line', 'line-color', color); } });
+}
+function setRouteLine(m, coords) {
+  whenReady(m, () => m.getSource('route').setData(coords ? { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: coords } } : EMPTY));
+}
+const htmlMarker = (html, ll, anchor = 'center') => { const el = document.createElement('div'); el.innerHTML = html; return new maplibregl.Marker({ element: el, anchor }).setLngLat(ll); };
+
+const id = location.hash.slice(1).replace(/[^a-z0-9]/gi, '');
+if (location.search.includes('preview')) document.body.classList.add('preview');
+const map = newMap('map', { interactive: false, attribution: false, zoom: 16.5, pitch: 55 });
+let last = 0;
+if (!id) $('wait').textContent = "Lien incomplet : copie ton lien overlay depuis les réglages de BlipNav.";
+else Live.sub('o/' + id);
+Live.on((topic, d) => {
+  if (topic !== 'o/' + id || !isFinite(+d.lat)) return;
+  last = Date.now(); $('wait').style.display = 'none';
+  if (d.th && THEMES[d.th] && d.th !== theme) { theme = d.th; themeMap(map); const t = THEMES[theme]; $('radar').style.background = `conic-gradient(${t.warm},${t.accent},${t.third},${t.route},${t.warm})`; }
+  const h = map.getContainer().clientHeight;
+  map.easeTo({ center: [+d.lng, +d.lat], bearing: +d.h || 0, pitch: 55, zoom: 16.4, padding: { top: h * .3, bottom: 0, left: 0, right: 0 }, duration: 950 });
+  $('me').style.top = '65%';
+  $('me').innerHTML = Cars.carSVG(Live.clean(d.car, 10) || 'compact', Live.clean(d.col, 10) || 'coral', Math.round(map.getContainer().clientWidth * .11));
+  $('kmh').textContent = Math.max(0, Math.min(400, +d.kmh || 0));
+  $('lvl').textContent = 'NIV ' + Math.max(1, Math.min(999, +d.lvl || 1));
+  $('name').textContent = Live.clean(d.n, 20);
+  const nav = Live.clean(d.nav, 60), dd = Live.clean(d.d, 12);
+  $('nav').style.display = nav ? 'block' : 'none'; $('nav').textContent = (dd ? dd + ' · ' : '') + nav;
+});
+setInterval(() => { if (id && last && Date.now() - last > 15000) { $('wait').style.display = 'flex'; $('wait').textContent = 'Signal perdu… BlipNav est-elle toujours ouverte ?'; } }, 5000);
+}
+</script>
+</body>
+</html>

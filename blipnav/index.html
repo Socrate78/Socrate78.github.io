@@ -68,7 +68,7 @@ button,input{font:inherit;color:inherit}
 .res button{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid rgba(255,255,255,.1);padding:10px 2px}
 .overlay{position:fixed;inset:0;z-index:900;background:rgba(10,6,20,.97);display:none;align-items:center;justify-content:center;padding:20px;overflow-y:auto}
 .overlay.on{display:flex}
-.sheet{width:100%;max-width:440px;display:flex;flex-direction:column;gap:12px;max-height:100%}
+.sheet{width:100%;max-width:440px;display:flex;flex-direction:column;gap:12px;padding-bottom:24px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .seg{display:flex;gap:6px}.seg button{flex:1;min-height:44px;border-radius:12px;border:1.5px solid rgba(255,255,255,.2);background:var(--panel);font-weight:700}
 .seg button.sel{border-color:var(--route);color:var(--route)}
@@ -90,6 +90,16 @@ body.stream.green #hud{background:#00B140}
 #streamExit{display:none;position:fixed;left:12px;bottom:calc(env(safe-area-inset-bottom) + 12px);z-index:800;opacity:.4}
 body.stream #streamExit{display:flex}
 #lvlChip{position:absolute;left:-4px;bottom:-4px;z-index:700;height:40px;border-radius:12px;background:var(--panel);display:flex;align-items:center;padding:0 10px;font:400 13px Bungee,system-ui;color:var(--warm)}
+.other{display:flex;flex-direction:column;align-items:center;pointer-events:none}
+.other span{margin-top:2px;background:rgba(0,0,0,.7);color:#fff;font:700 10px Inter,system-ui;padding:1px 6px;border-radius:99px;white-space:nowrap}
+.crate{width:30px;height:30px;border-radius:8px;background:linear-gradient(180deg,#FFD66B,#E8A21C);border:2.5px solid #fff;box-shadow:0 0 14px #FFC46B;display:flex;align-items:center;justify-content:center}
+#playersChip{position:absolute;right:-4px;top:-4px;z-index:700;height:34px;border-radius:12px;background:var(--panel);display:none;align-items:center;gap:6px;padding:0 10px;font:700 12px Inter,system-ui}
+.gcar{border-radius:16px;background:var(--panel);border:2px solid transparent;padding:10px 6px;display:flex;flex-direction:column;align-items:center;gap:6px;font-weight:700;font-size:12px;color:#fff}
+.gcar.sel{border-color:var(--warm)}.gcar.lock{opacity:.4}
+.swc{width:38px;height:38px;border-radius:50%;border:3px solid transparent;flex:none}.swc.sel{border-color:#fff}.swc.lock{opacity:.25}
+.pass{display:flex;gap:10px;overflow-x:auto;padding-bottom:6px}
+.pass>div{flex:none;width:92px;border-radius:14px;background:var(--panel);padding:8px;text-align:center;font-size:11px;font-weight:700}
+.pass>div.got{outline:2px solid var(--warm)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -121,11 +131,12 @@ body.stream #streamExit{display:flex}
   <div class="favs" id="hudFavs"></div>
   <div id="radarWrap"><div id="radar">
     <div id="radarClip"><div id="rmapRot"><div id="rmap"></div></div>
-      <svg id="me" width="30" height="36" viewBox="0 0 26 32" aria-hidden="true"><path d="M13 1L25 31 13 23 1 31z" fill="#fff" style="stroke:var(--accent)" stroke-width="2.6" stroke-linejoin="round"/></svg>
+      <div id="me"></div>
     </div>
     <div id="north"><b>N</b></div>
     <button class="v3d" id="r3d" style="right:-4px;bottom:-4px" aria-label="Basculer 3D ou 2D">3D</button>
     <div id="lvlChip">NIV 1</div>
+    <div id="playersChip"></div>
   </div></div>
   <div class="pn row" id="speedBox">
     <div><div class="big" id="spd">0</div><div style="font-size:11px;font-weight:800;color:var(--warm)">KM/H</div></div>
@@ -176,6 +187,7 @@ body.stream #streamExit{display:flex}
       <div><div class="d" id="pfMon" style="font-size:20px">0</div><div class="muted">monuments</div></div>
     </div>
   </div>
+  <button class="btn warm" id="openGarage">MON GARAGE · PASS DE SAISON</button>
   <div class="pn" id="daily"></div>
   <div class="row"><button class="btn" id="shareTrip">PARTAGER MON TRAJET</button></div>
   <b>Badges</b>
@@ -207,6 +219,11 @@ body.stream #streamExit{display:flex}
   <div class="pn" style="display:flex;flex-direction:column;gap:10px">
     <b>Thème de nuit automatique</b><div class="seg" id="segAuto"></div>
     <div class="muted">Néon de nuit entre 21 h et 6 h, ton thème le reste du temps.</div>
+    <b>Être visible des autres joueurs</b><div class="seg" id="segVisible"></div>
+    <div class="muted">Activé : ton pseudo, ta voiture, ton niveau et ta position sont visibles en direct par les joueurs proches (jusqu'à ~10 km), seulement quand l'appli est ouverte. Tu vois les autres joueurs seulement si tu es visible toi aussi. Désactivé par défaut.</div>
+    <b>Overlay de stream (OBS)</b><div class="seg" id="segOverlay"></div>
+    <div class="muted" id="overlayInfo">Affiche ton radar en direct dans OBS : ajoute une « Source navigateur » avec ton lien, en 600 x 600.</div>
+    <button class="btn ghost" id="copyOverlay" style="min-height:44px;display:none">COPIER MON LIEN OVERLAY</button>
     <b>Mode stream</b><div class="seg" id="segStream"></div>
     <div class="muted">Juste le radar, la vitesse et les alertes, pour ton live. Fond vert = incrustation facile dans OBS.</div>
   </div>
@@ -225,6 +242,18 @@ body.stream #streamExit{display:flex}
   <button class="btn" id="favSave">ENREGISTRER</button>
   <button class="btn ghost" data-close="ovFav">ANNULER</button>
 </div></div>
+<div class="overlay" id="ovGarage" style="align-items:flex-start"><div class="sheet">
+  <div class="d" style="font-size:24px;text-align:center">Mon garage</div>
+  <div class="pn" style="display:flex;justify-content:center;padding:18px" id="garPreview"></div>
+  <b>Véhicule</b>
+  <div id="garCars" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px"></div>
+  <b>Couleur</b>
+  <div id="garColors" style="display:flex;flex-wrap:wrap;gap:10px"></div>
+  <b id="passTitle">Pass de saison</b>
+  <div class="muted" id="passSub"></div>
+  <div class="pass" id="passTrack"></div>
+  <button class="btn" data-close="ovGarage">OK</button>
+</div></div>
 <div class="overlay" id="ovCar"><div class="sheet pn">
   <div class="d" style="font-size:20px">Ma voiture</div>
   <div class="muted" id="carInfo"></div>
@@ -238,6 +267,9 @@ body.stream #streamExit{display:flex}
 <div class="toast" id="toast"></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script src="../shared/cars.js"></script>
+<script src="../shared/live.js"></script>
 <script>
 {
 // ================= Outils =================
@@ -797,11 +829,12 @@ function openFull() {
     let mvT = null; fmap.on('moveend', () => { clearTimeout(mvT); mvT = setTimeout(() => { drawPOIs(); loadView(false); }, 400); });
   }
   setTimeout(() => { fmap.resize(); if (pos) fmap.jumpTo({ center: [pos.longitude, pos.latitude] }); }, 30);
-  renderChips(); drawPOIs(); drawRoute(); drawMeFull(); drawCar();
+  renderChips(); drawPOIs(); drawRoute(); drawMeFull(); drawCar(); drawCrates();
+  for (const o of others.values()) if (!o.mf && o.d) o.mf = htmlMarker(otherHTML(o.d, fmap.getBearing()), [+o.d.lng, +o.d.lat]).addTo(fmap);
 }
 function drawMeFull() {
   if (!fmap || !pos) return;
-  const html = `<svg width="28" height="34" viewBox="0 0 26 32" style="transform:rotate(${heading - fmap.getBearing()}deg)"><path d="M13 1L25 31 13 23 1 31z" fill="#fff" style="stroke:var(--accent)" stroke-width="2.6" stroke-linejoin="round"/></svg>`;
+  const html = myCar(40, heading - fmap.getBearing());
   if (!marks.fme) marks.fme = htmlMarker(html, [pos.longitude, pos.latitude]).addTo(fmap);
   else { marks.fme.setLngLat([pos.longitude, pos.latitude]); marks.fme.getElement().innerHTML = html; }
 }
@@ -984,6 +1017,102 @@ function drawCar() {
   if (S.car) marks.car = htmlMarker('<div style="width:34px;height:34px;border-radius:10px;background:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.5)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17h14v-5l-2-5H7l-2 5zM7 17v2M17 17v2"/></svg></div>', [S.car.lng, S.car.lat]).addTo(fmap);
 }
 
+// ================= Garage, voitures et pass de saison =================
+PRO.car = PRO.car || 'compact'; PRO.color = PRO.color || 'coral'; PRO.loot = PRO.loot || [];
+const myLvl = () => lvlOf(xp());
+const myCar = (h = 40, rot = 0) => Cars.carSVG(PRO.car, PRO.color, h, rot, css('accent'));
+function drawMe() { $('me').innerHTML = myCar(42); }
+function renderGarage() {
+  const L = myLvl();
+  $('garPreview').innerHTML = Cars.carSVG(PRO.car, PRO.color, 120);
+  $('garCars').innerHTML = Cars.CARS.map(c => { const ok = Cars.unlockedCar(c.id, L);
+    return `<button class="gcar${PRO.car === c.id ? ' sel' : ''}${ok ? '' : ' lock'}" data-car="${c.id}">${Cars.carSVG(c.id, PRO.color, 54)}${c.name}<span class="muted">${ok ? '' : 'Niveau ' + c.lvl}</span></button>`; }).join('');
+  $('garColors').innerHTML = Cars.COLORS.map(c => { const ok = Cars.unlockedColor(c.id, L, PRO.loot);
+    return `<button class="swc${PRO.color === c.id ? ' sel' : ''}${ok ? '' : ' lock'}" style="background:${c.hex}" data-col="${c.id}" aria-label="${c.name}${ok ? '' : ' (verrouillée)'}"></button>`; }).join('');
+  $('garCars').querySelectorAll('[data-car]').forEach(b => b.onclick = () => { const c = Cars.CARS.find(x => x.id === b.dataset.car);
+    if (!Cars.unlockedCar(c.id, myLvl())) return toast(`${c.name} : débloquée au niveau ${c.lvl}.`); PRO.car = c.id; savePro(); renderGarage(); drawMe(); });
+  $('garColors').querySelectorAll('[data-col]').forEach(b => b.onclick = () => { const c = Cars.COLORS.find(x => x.id === b.dataset.col);
+    if (!Cars.unlockedColor(c.id, myLvl(), PRO.loot)) return toast(c.loot ? `${c.name} : à trouver dans une caisse de butin.` : `${c.name} : débloquée au niveau ${c.lvl}.`); PRO.color = c.id; savePro(); renderGarage(); drawMe(); });
+  const days = Math.max(0, Math.ceil((new Date(Cars.SEASON.end) - Date.now()) / 864e5));
+  $('passTitle').textContent = Cars.SEASON.name; $('passSub').textContent = `Niveau ${L} · fin de saison dans ${days} jours. Monte de niveau pour tout débloquer.`;
+  $('passTrack').innerHTML = Cars.PASS.map(r => `<div class="${r.lvl <= L ? 'got' : ''}"><div class="d" style="font-size:13px;color:var(--warm)">NIV ${r.lvl}</div>${r.kind === 'car' ? Cars.carSVG(r.id, PRO.color, 48) : `<div style="width:34px;height:34px;border-radius:50%;margin:6px auto;background:${Cars.COLORS.find(c => c.id === r.id).hex}"></div>`}<div>${r.name}</div><div class="muted">${r.lvl <= L ? 'Débloqué' : 'Verrouillé'}</div></div>`).join('');
+}
+$('openGarage').onclick = () => { renderGarage(); $('ovGarage').classList.add('on'); };
+
+// ================= Caisses de butin =================
+function crates() {
+  if (!pos) return [];
+  const day = today();
+  if (!PRO.crates || PRO.crates.date !== day) {
+    let h = 0; for (const c of day + Math.round(pos.latitude * 50) + Math.round(pos.longitude * 50)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    const rnd = () => (h = (h * 1103515245 + 12345) >>> 0) / 4294967296;
+    PRO.crates = { date: day, list: Array.from({ length: 5 }, (_, i) => { const a = rnd() * 2 * Math.PI, r = 250 + rnd() * 1300;
+      return { id: day + i, lat: pos.latitude + Math.cos(a) * r / 110540, lng: pos.longitude + Math.sin(a) * r / (111320 * Math.cos(pos.latitude * R)), xp: 50 + Math.floor(rnd() * 16) * 10, loot: rnd() < .15 ? (rnd() < .5 ? 'rose' : 'midnight') : null, taken: false }; }) };
+    savePro();
+  }
+  return PRO.crates.list;
+}
+const CRATE = '<div class="crate"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5a3600" stroke-width="2.6" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h18v11H3zM3 9l3-5h12l3 5M12 9v11M9 13h6"/></svg></div>';
+function drawCrates() {
+  const list = crates().filter(c => !c.taken);
+  for (const [m, k] of [[rmap, 'cr'], [fmap, 'cf']]) { if (!m) continue; (marks[k] || []).forEach(x => x.remove()); marks[k] = list.map(c => htmlMarker(CRATE, [c.lng, c.lat]).addTo(m)); }
+}
+function checkCrates() {
+  if (!pos) return; let got = false;
+  for (const c of crates()) if (!c.taken && dist(pos.latitude, pos.longitude, c.lat, c.lng) < 40) {
+    c.taken = true; got = true; PRO.bonus = (PRO.bonus || 0) + c.xp;
+    let msg = `CAISSE DE BUTIN ! +${c.xp} XP`;
+    if (c.loot && !PRO.loot.includes(c.loot)) { PRO.loot.push(c.loot); msg += ' · Couleur rare débloquée !'; }
+    toast(msg); navigator.vibrate?.([60, 40, 60, 40, 160]);
+    say(S.guide === 'maya' ? (S.lang === 'en' ? 'Ooh, a loot crate… for you.' : 'Oh… une caisse de butin. Rien que pour toi.') : (S.lang === 'en' ? 'Loot crate. Nice.' : 'Caisse de butin. Bien vu.'));
+  }
+  if (got) { savePro(); refreshLevel(); drawCrates(); }
+}
+
+// ================= Joueurs en direct =================
+const others = new Map();   // id -> { d, mr, mf }
+const otherHTML = (d, bearing) => `<div class="other">${Cars.carSVG(Live.clean(d.car, 10) || 'compact', Live.clean(d.col, 10) || 'coral', 34, (+d.h || 0) - bearing)}<span>${Live.clean(d.n, 16)} · ${Math.max(1, Math.min(99, +d.lvl || 1))}</span></div>`;
+const wcell = (la, lo) => Math.floor(la * 10) + '_' + Math.floor(lo * 10);
+let lastPub = 0, lastPubLL = null, liveCells = '';
+function liveTick() {
+  if (!pos) return;
+  const vis = !!S.visible && !!PRO.name;
+  // abonnements : la case de ~10 km où je suis, et les 8 autour
+  const ci = Math.floor(pos.latitude * 10), cj = Math.floor(pos.longitude * 10), cells = [];
+  if (vis) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) cells.push('w/' + (ci + a) + '_' + (cj + b));
+  if (S.overlay) cells.push('o-ping/' + Live.id);
+  const key = cells.join(',');
+  if (key !== liveCells) { liveCells = key; Live.setSubs(cells); if (!vis) clearOthers(); }
+  const now = Date.now(), moved = !lastPubLL || dist(lastPubLL[0], lastPubLL[1], pos.latitude, pos.longitude) > 8;
+  if (vis && Live.connected && (now - lastPub > (moved ? 2500 : 8000))) {
+    lastPub = now; lastPubLL = [pos.latitude, pos.longitude];
+    Live.pub('w/' + wcell(pos.latitude, pos.longitude), { id: Live.id, n: PRO.name, car: PRO.car, col: PRO.color, lvl: myLvl(), lat: +pos.latitude.toFixed(4), lng: +pos.longitude.toFixed(4), h: Math.round(heading), t: now });
+  }
+  if (S.overlay && now - (liveTick.o || 0) > 1000) {
+    liveTick.o = now;
+    Live.pub('o/' + Live.id, { lat: pos.latitude, lng: pos.longitude, h: Math.round(heading), kmh: Math.round(Math.max(0, (pos.speed || 0) * 3.6)), lim: limit, st: $('street').textContent, n: PRO.name, lvl: myLvl(), xp: xp(), car: PRO.car, col: PRO.color, th: shownTheme, nav: route ? $('navTxt').textContent : '', d: route ? $('navDist').textContent : '' });
+  }
+}
+function clearOthers() { for (const o of others.values()) { o.mr?.remove(); o.mf?.remove(); } others.clear(); updatePlayersChip(); }
+function updatePlayersChip() {
+  const n = others.size; $('playersChip').style.display = n ? 'flex' : 'none';
+  $('playersChip').innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#3DDC84" stroke-width="2.6" aria-hidden="true"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 19c1-4 11-4 12 0M14 18c1-3 6-3 7 0"/></svg>${n} joueur${n > 1 ? 's' : ''}`;
+}
+Live.on((topic, d) => {
+  if (!topic.startsWith('w/') || !S.visible || d.id === Live.id) return;
+  if (!isFinite(+d.lat) || !isFinite(+d.lng) || Date.now() - (+d.t || 0) > 60000) return;
+  const id = Live.clean(d.id, 16); let o = others.get(id);
+  if (!o) { o = {}; others.set(id, o); }
+  o.d = d; o.seen = Date.now();
+  const ll = [+d.lng, +d.lat];
+  if (!o.mr) o.mr = htmlMarker(otherHTML(d, rmap.getBearing()), ll).addTo(rmap); else { o.mr.setLngLat(ll); o.mr.getElement().innerHTML = otherHTML(d, rmap.getBearing()); }
+  if (fmap) { if (!o.mf) o.mf = htmlMarker(otherHTML(d, fmap.getBearing()), ll).addTo(fmap); else { o.mf.setLngLat(ll); o.mf.getElement().innerHTML = otherHTML(d, fmap.getBearing()); } }
+  updatePlayersChip();
+});
+setInterval(liveTick, 2500);
+setInterval(() => { const now = Date.now(); for (const [id, o] of others) if (now - o.seen > 30000) { o.mr?.remove(); o.mf?.remove(); others.delete(id); } updatePlayersChip(); }, 5000);
+$('copyOverlay').onclick = async () => { const url = location.origin + location.pathname.replace(/index\.html$/, '') + 'overlay.html#' + Live.id; try { await navigator.clipboard.writeText(url); toast('Lien overlay copié !'); } catch { prompt('Ton lien overlay :', url); } };
+
 // ================= Image du trajet à partager =================
 $('shareTrip').onclick = async () => {
   if (trip.track.length < 2) return toast(S.lang === 'en' ? 'Drive a little first: your trip is drawn as you move.' : 'Roule un peu d\'abord : ton trajet se dessine pendant que tu bouges.');
@@ -1058,6 +1187,9 @@ function renderSet() {
   seg('segZone', [['on', 'Activées'], ['off', 'Coupées']], S.zones ? 'on' : 'off', v => { S.zones = v === 'on'; });
   seg('segAuto', [['on', 'Activé'], ['off', 'Coupé']], S.autoNight ? 'on' : 'off', v => { S.autoNight = v === 'on'; paintTheme(); });
   seg('segStream', [['off', 'Coupé'], ['theme', 'Thème'], ['green', 'Fond vert']], S.stream || 'off', v => { S.stream = v === 'off' ? false : v; applyStream(); if (S.stream) $('ovSet').classList.remove('on'); });
+  seg('segVisible', [['off', 'Non'], ['on', 'Oui']], S.visible ? 'on' : 'off', v => { if (v === 'on' && !PRO.name) { toast("Choisis d'abord un pseudo dans l'écran PTS."); return; } S.visible = v === 'on'; liveTick(); });
+  seg('segOverlay', [['off', 'Coupé'], ['on', 'Activé']], S.overlay ? 'on' : 'off', v => { S.overlay = v === 'on'; liveTick(); });
+  $('copyOverlay').style.display = S.overlay ? '' : 'none';
   renderFavs(); renderVoiceSel();
   $('themes').innerHTML = Object.entries(THEMES).map(([id, t]) => `<button class="theme${id === S.theme ? ' sel' : ''}" data-t="${id}"><div class="swatch" style="background:${t.sky}"></div><div style="font-weight:800;font-size:14px">${t.name}</div><div class="muted">${id === S.theme ? 'Activé' : 'Gratuit pendant la bêta'}</div></button>`).join('');
   $('themes').querySelectorAll('[data-t]').forEach(b => b.onclick = () => { applyTheme(b.dataset.t); renderSet(); });
@@ -1108,7 +1240,8 @@ function onPos(p) {
   if (near) { $('zoneD').textContent = '~' + fmtD(Math.max(100, Math.ceil(near.d / 100) * 100)); if (!alerted.has(near.id)) { alerted.add(near.id); say(line('zone')); navigator.vibrate?.(300); } }
   // itinéraire
   if (route) { if (offRoute() && Date.now() - lastRoute > 8000) calcRoute(); else if (Date.now() - lastRoute > 60000) calcRoute(); }
-  updateNav(); checkMonument(); drawMeFull(); trackMove(); checkDaily();
+  updateNav(); checkMonument(); drawMeFull(); trackMove(); checkDaily(); checkCrates(); liveTick();
+  if (!drawCrates.done) { drawCrates.done = true; drawCrates(); }
 }
 let lastKmh = 0;
 function radarCam(kmh = lastKmh) {
@@ -1117,6 +1250,7 @@ function radarCam(kmh = lastKmh) {
   rmap.easeTo({ center: [pos.longitude, pos.latitude], zoom: (kmh < 30 ? 17.2 : kmh < 70 ? 16.3 : 15.4) - (d3 ? .3 : 0), bearing: heading, pitch: d3 ? 58 : 0,
     padding: { top: d3 ? h * .32 : 0, bottom: 0, left: 0, right: 0 }, duration: 600 });
   $('me').style.top = d3 ? '66%' : '50%';
+  for (const o of others.values()) if (o.mr && o.d) o.mr.getElement().innerHTML = otherHTML(o.d, heading);
   rotate();
 }
 function rotate() {
@@ -1144,7 +1278,7 @@ $('go').onclick = async () => {
   $('start').style.display = 'none';
   setTimeout(() => { rmap.resize(); radarCam(); }, 50);
 };
-applyTheme(S.theme); $('pts').textContent = points(); updateNav(); renderFavs(); refreshLevel(); importFriend(); applyStream();
+applyTheme(S.theme); $('pts').textContent = points(); updateNav(); renderFavs(); refreshLevel(); importFriend(); applyStream(); drawMe();
 setInterval(() => { if (effTheme() !== shownTheme) paintTheme(); }, 60000);
 }
 </script>
