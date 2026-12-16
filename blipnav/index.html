@@ -135,10 +135,11 @@ button,input{font:inherit;color:inherit}
     <div class="pn res" id="results" style="display:none"></div>
     <div class="row" style="align-items:flex-start"><div class="chips" id="chips" style="flex:1;min-width:0"></div><button class="v3d" id="f3d" style="position:static;flex:none" aria-label="Basculer 3D ou 2D">3D</button></div>
   </div>
+  <div class="pn" id="zoomHint" style="display:none;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:600;text-align:center;font-weight:700">Zoome pour voir les lieux</div>
   <div class="fbot">
     <div class="pn" id="card" style="display:none"></div>
     <div class="row" id="fbtns">
-      <button class="btn ghost" id="here" style="color:#fff">CHERCHER ICI</button>
+      <button class="btn ghost" id="here" style="color:#fff">ACTUALISER</button>
       <button class="btn acc" id="meBtn">MOI</button>
       <button class="btn" id="goBtn" style="display:none">GO</button>
     </div>
@@ -157,6 +158,8 @@ button,input{font:inherit;color:inherit}
   <div class="pn" style="display:flex;flex-direction:column;gap:10px">
     <b>Voix</b><div class="seg" id="segLang"></div>
     <b>Guide</b><div class="seg" id="segGuide"></div>
+    <button class="btn ghost" id="testVoice" style="min-height:44px">TESTER LA VOIX</button>
+    <div class="muted">Pas de son ? Désactive le mode silencieux (bouton sur le côté de l'iPhone) et monte le volume.</div>
     <b>Alertes zones de contrôle</b><div class="seg" id="segZone"></div>
     <div class="muted">En France, seules des « zones de contrôle » approximatives sont annoncées. Coupe les alertes dans les pays où elles sont interdites.</div>
   </div>
@@ -335,8 +338,10 @@ function say(text) {
   if (S.lang === 'off' || !('speechSynthesis' in window) || !text) return;
   const lang = S.lang === 'en' ? 'en' : 'fr';
   const cands = voices.filter(v => v.lang.toLowerCase().startsWith(lang));
-  const fem = /amelie|audrey|marie|thomas?|aurelie|samantha|karen|female|google/i, male = /thomas|daniel|alex|fred|nicolas|male/i;
-  const v = (S.guide === 'kenzo' ? cands.find(v => male.test(v.name)) : cands.find(v => fem.test(v.name) && !/thomas|daniel|alex|fred|nicolas/i.test(v.name))) || cands[0];
+  const nm = v => v.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const fem = /amelie|audrey|marie|aurelie|celine|virginie|samantha|karen|moira|tessa|female|femme/i, male = /thomas|daniel|alex|fred|nicolas|jacques|aaron|arthur|male|homme/i;
+  const v = (S.guide === 'kenzo' ? cands.find(v => male.test(nm(v)) && !/female/i.test(nm(v))) : cands.find(v => fem.test(nm(v)))) || cands.find(v => v.default) || cands[0];
+  if (speechSynthesis.speaking && text.length > 60) speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
   if (v) u.voice = v; u.lang = v?.lang || (lang === 'en' ? 'en-US' : 'fr-FR');
   u.pitch = S.guide === 'kenzo' ? .85 : 1.15; u.rate = S.guide === 'kenzo' ? .98 : 1.05;
@@ -431,12 +436,15 @@ let fmap = null;
 const marks = { r: [], f: [], rdest: null, fdest: null, fme: null };
 
 function drawPOIs() {
-  const vis = pois.filter(p => isOn(p.cat));
+  const all = pois.filter(p => isOn(p.cat));
+  const vis = pos ? all.filter(p => Math.abs(p.lat - pos.latitude) < .02 && Math.abs(p.lng - pos.longitude) < .03) : all.slice(0, 300);
   marks.r.forEach(m => m.remove());
   marks.r = vis.map(p => htmlMarker(blipHTML(p.cat, p.cat === 'monument' ? 26 : 22, captured(p)), [p.lng, p.lat]).addTo(rmap));
   if (!fmap) return;
+  const b = fmap.getBounds(), pad = .3, dy = (b.getNorth() - b.getSouth()) * pad, dx = (b.getEast() - b.getWest()) * pad;
+  const inView = fmap.getZoom() < 12.5 ? [] : all.filter(p => p.lat > b.getSouth() - dy && p.lat < b.getNorth() + dy && p.lng > b.getWest() - dx && p.lng < b.getEast() + dx).slice(0, 400);
   marks.f.forEach(m => m.remove());
-  marks.f = vis.map(p => { const m = htmlMarker(blipHTML(p.cat, p.cat === 'monument' ? 36 : 30, captured(p)), [p.lng, p.lat]).addTo(fmap);
+  marks.f = inView.map(p => { const m = htmlMarker(blipHTML(p.cat, p.cat === 'monument' ? 36 : 30, captured(p)), [p.lng, p.lat]).addTo(fmap);
     m.getElement().addEventListener('click', e => { e.stopPropagation(); showCard(p); }); m.getElement().style.cursor = 'pointer'; return m; });
 }
 function drawRoute() {
@@ -452,23 +460,54 @@ function drawRoute() {
 // ================= Données OSM =================
 const OVERPASS = 'https://overpass-api.de/api/interpreter';
 async function overpass(q) { return getJSON(OVERPASS, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }); }
-async function loadPOIs(lat, lng, force) {
-  if (poiBusy) return; if (!force && poiCenter && dist(lat, lng, poiCenter[0], poiCenter[1]) < 1200) return;
-  poiBusy = true; poiCenter = [lat, lng]; $('here').textContent = 'CHARGEMENT…';
-  const a = `(around:1500,${lat},${lng})`;
-  const q = `[out:json][timeout:25];(nwr${a}["historic"~"^(monument|castle|memorial|ruins|city_gate|tower|archaeological_site|fort|manor|church)$"];nwr${a}["natural"="beach"];nwr${a}["leisure"="fitness_centre"];nwr${a}["shop"~"^(clothes|hairdresser|barber|supermarket|car_repair)$"];nwr${a}["amenity"~"^(restaurant|fast_food|cafe|bar|pub|fuel|car_wash|bank|pharmacy|hospital|police)$"];nwr${a}["tourism"="hotel"];);out center tags 600;`;
+// Lieux chargés par cases de ~2 km, partout dans le monde, puis gardés en mémoire
+const CELL = 0.02, poiById = new Map(), cellsDone = new Set(), cellsLoading = new Set();
+const cellKey = (i, j) => i + ':' + j;
+function cellsIn(s, w, n, e) {
+  const out = [];
+  for (let i = Math.floor(s / CELL); i <= Math.floor(n / CELL); i++) for (let j = Math.floor(w / CELL); j <= Math.floor(e / CELL); j++) out.push([i, j]);
+  return out;
+}
+let poiQueue = Promise.resolve();
+function loadArea(s, w, n, e, force) {
+  const all = cellsIn(s, w, n, e);
+  if (all.length > 30) return false;                       // trop dézoomé
+  const todo = all.filter(([i, j]) => force || (!cellsDone.has(cellKey(i, j)) && !cellsLoading.has(cellKey(i, j))));
+  if (!todo.length) return true;
+  todo.forEach(([i, j]) => cellsLoading.add(cellKey(i, j)));
+  const bs = Math.min(...todo.map(c => c[0])) * CELL, bn = (Math.max(...todo.map(c => c[0])) + 1) * CELL;
+  const bw = Math.min(...todo.map(c => c[1])) * CELL, be = (Math.max(...todo.map(c => c[1])) + 1) * CELL;
+  poiQueue = poiQueue.then(() => fetchPOIs(bs, bw, bn, be, todo)).catch(() => {});
+  return true;
+}
+async function fetchPOIs(s, w, n, e, cells) {
+  poiBusy = true; $('here').textContent = S.lang === 'en' ? 'LOADING…' : 'CHARGEMENT…';
+  const q = `[out:json][timeout:25][bbox:${s.toFixed(4)},${w.toFixed(4)},${n.toFixed(4)},${e.toFixed(4)}];(nwr["historic"~"^(monument|castle|memorial|ruins|city_gate|tower|archaeological_site|fort|manor|church)$"];nwr["natural"="beach"];nwr["leisure"="fitness_centre"];nwr["shop"~"^(clothes|hairdresser|barber|supermarket|car_repair)$"];nwr["amenity"~"^(restaurant|fast_food|cafe|bar|pub|fuel|car_wash|bank|pharmacy|hospital|police)$"];nwr["tourism"="hotel"];);out center tags 1500;`;
   try {
-    const j = await overpass(q), per = {};
-    pois = [];
-    for (const e of j.elements) {
-      const t = e.tags || {}, c = CATS.find(c => c[3](t)); if (!c) continue;
-      const la = e.lat ?? e.center?.lat, lo = e.lon ?? e.center?.lon; if (la == null) continue;
-      per[c[0]] = (per[c[0]] || 0) + 1; if (per[c[0]] > 40) continue;
-      pois.push({ id: e.type + e.id, cat: c[0], name: t.name || t.brand || NONAME[c[0]] || c[1], lat: la, lng: lo });
+    const j = await overpass(q), per = {}, cap = 40 * cells.length;
+    for (const el of j.elements) {
+      const t = el.tags || {}, c = CATS.find(c => c[3](t)); if (!c) continue;
+      const la = el.lat ?? el.center?.lat, lo = el.lon ?? el.center?.lon; if (la == null) continue;
+      per[c[0]] = (per[c[0]] || 0) + 1; if (per[c[0]] > cap && c[0] !== 'monument') continue;
+      poiById.set(el.type + el.id, { id: el.type + el.id, cat: c[0], name: t.name || t.brand || NONAME[c[0]] || c[1], lat: la, lng: lo });
     }
+    cells.forEach(([i, k]) => cellsDone.add(cellKey(i, k)));
+    pois = [...poiById.values()];
     drawPOIs(); if (pos) onPos({ coords: pos });
-  } catch { poiCenter = null; toast('Lieux indisponibles pour le moment, nouvel essai bientôt.'); }
-  poiBusy = false; $('here').textContent = 'CHERCHER ICI';
+  } catch { toast(S.lang === 'en' ? 'Places unavailable right now, retrying soon.' : 'Lieux indisponibles pour le moment, nouvel essai bientôt.'); }
+  cells.forEach(([i, k]) => cellsLoading.delete(cellKey(i, k)));
+  poiBusy = false; $('here').textContent = S.lang === 'en' ? 'REFRESH' : 'ACTUALISER';
+}
+function loadPOIs(lat, lng, force) {
+  const dLat = 1500 / 110540, dLng = 1500 / (111320 * Math.cos(lat * R));
+  loadArea(lat - dLat, lng - dLng, lat + dLat, lng + dLng, force);
+}
+function loadView(force) {
+  if (!fmap) return;
+  if (fmap.getZoom() < 13) { $('zoomHint').style.display = 'block'; return; }
+  $('zoomHint').style.display = 'none';
+  const b = fmap.getBounds();
+  if (!loadArea(b.getSouth(), b.getWest(), b.getNorth(), b.getEast(), force)) $('zoomHint').style.display = 'block';
 }
 function parseLimit(raw) {
   const s = String(raw).toLowerCase().trim();
@@ -608,6 +647,7 @@ function openFull() {
     const c = pos ? [pos.longitude, pos.latitude] : rmap.getCenter().toArray();
     fmap = newMap('fmap', { center: c, zoom: 15.5, pitch: is3D() ? 50 : 0 });
     fmap.on('click', () => { $('card').style.display = 'none'; $('results').style.display = 'none'; });
+    let mvT = null; fmap.on('moveend', () => { clearTimeout(mvT); mvT = setTimeout(() => { drawPOIs(); loadView(false); }, 400); });
   }
   setTimeout(() => { fmap.resize(); if (pos) fmap.jumpTo({ center: [pos.longitude, pos.latitude] }); }, 30);
   renderChips(); drawPOIs(); drawRoute(); drawMeFull();
@@ -622,7 +662,7 @@ $('openMap').onclick = openFull;
 $('closeMap').onclick = () => $('full').classList.remove('on');
 $('goBtn').onclick = () => $('full').classList.remove('on');
 $('meBtn').onclick = () => pos && fmap.easeTo({ center: [pos.longitude, pos.latitude], zoom: 16 });
-$('here').onclick = () => { const c = fmap.getCenter(); loadPOIs(c.lat, c.lng, true); };
+$('here').onclick = () => loadView(true);
 function renderChips() {
   $('chips').innerHTML = CATS.map(c => `<button class="chip${isOn(c[0]) ? '' : ' off'}" style="border-color:${isOn(c[0]) ? c[2] : 'transparent'}" data-c="${c[0]}"><span class="blip" style="width:22px;height:22px;background:${c[2]}">${glyph(c[0], 12)}</span>${c[1]}</button>`).join('');
   $('chips').querySelectorAll('[data-c]').forEach(b => b.onclick = () => { S.filters[b.dataset.c] = !isOn(b.dataset.c); saveS(); renderChips(); drawPOIs(); });
@@ -705,6 +745,7 @@ function toggle3D() {
 }
 $('r3d').onclick = toggle3D; $('f3d').onclick = toggle3D;
 for (const b of ['r3d', 'f3d']) $(b).textContent = is3D() ? '3D' : '2D';
+$('testVoice').onclick = () => { loadVoices(); if (S.lang === 'off') { S.lang = 'fr'; saveS(); renderSet(); } say(line('hello')); };
 $('openSet').onclick = () => { renderSet(); $('ovSet').classList.add('on'); };
 
 // ================= Boucle GPS =================
@@ -754,11 +795,12 @@ let wake = null;
 async function keepAwake() { try { wake = await navigator.wakeLock?.request('screen'); } catch {} }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
 $('go').onclick = async () => {
+  loadVoices(); say(line('hello'));   // doit être dans le geste du doigt pour iOS
   try { if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) await DeviceOrientationEvent.requestPermission(); } catch {}
   window.addEventListener('deviceorientationabsolute', onOrient); window.addEventListener('deviceorientation', onOrient);
   if (!navigator.geolocation) return toast('GPS indisponible sur cet appareil.');
   navigator.geolocation.watchPosition(onPos, e => { if (e.code === 1) toast('Autorise la localisation : Réglages > Confidentialité > Service de localisation > Sites Safari.'); }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
-  keepAwake(); say(line('hello'));
+  keepAwake();
   $('start').style.display = 'none';
   setTimeout(() => { rmap.resize(); radarCam(); }, 50);
 };
