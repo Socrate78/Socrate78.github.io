@@ -341,8 +341,12 @@ function say(text) {
   const nm = v => v.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const fem = /amelie|audrey|marie|aurelie|celine|virginie|samantha|karen|moira|tessa|female|femme/i, male = /thomas|daniel|alex|fred|nicolas|jacques|aaron|arthur|male|homme/i;
   const v = (S.guide === 'kenzo' ? cands.find(v => male.test(nm(v)) && !/female/i.test(nm(v))) : cands.find(v => fem.test(nm(v)))) || cands.find(v => v.default) || cands[0];
+  if (!say.primed) { try { speechSynthesis.cancel(); } catch {} say.primed = true; }
   if (speechSynthesis.speaking && text.length > 60) speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
+  u.volume = 1; say.last = u;   // garder une référence : sinon iOS peut couper la voix
+  u.onerror = e => { if (say.debug) toast('Voix bloquée : ' + (e.error || 'inconnue')); };
+  u.onstart = () => { if (say.debug) toast('La voix parle…'); };
   if (v) u.voice = v; u.lang = v?.lang || (lang === 'en' ? 'en-US' : 'fr-FR');
   u.pitch = S.guide === 'kenzo' ? .85 : 1.15; u.rate = S.guide === 'kenzo' ? .98 : 1.05;
   speechSynthesis.speak(u);
@@ -789,7 +793,13 @@ function toggle3D() {
 }
 $('r3d').onclick = toggle3D; $('f3d').onclick = toggle3D;
 for (const b of ['r3d', 'f3d']) $(b).textContent = is3D() ? '3D' : '2D';
-$('testVoice').onclick = () => { loadVoices(); if (S.lang === 'off') { S.lang = 'fr'; saveS(); renderSet(); } say(line('hello')); };
+$('testVoice').onclick = () => {
+  if (!('speechSynthesis' in window)) return toast("Ce navigateur ne gère pas la voix. Ouvre l'appli dans Safari.");
+  loadVoices(); if (S.lang === 'off') { S.lang = 'fr'; saveS(); renderSet(); }
+  say.debug = true; say(line('hello'));
+  const lang = S.lang === 'en' ? 'en' : 'fr', n = voices.filter(v => v.lang.toLowerCase().startsWith(lang)).length;
+  setTimeout(() => { if (!speechSynthesis.speaking) toast(`Aucun son ? Voix ${lang.toUpperCase()} trouvées : ${n}. Vérifie le mode silencieux et le volume.`); say.debug = false; }, 2500);
+};
 $('openSet').onclick = () => { renderSet(); $('ovSet').classList.add('on'); };
 
 // ================= Boucle GPS =================
