@@ -642,18 +642,50 @@ function setDest(d) {
   if (!pos) { toast('Position introuvable pour le moment.'); return; }
   calcRoute().then(() => { if (route && fmap) { const b = new maplibregl.LngLatBounds(route.coords[0], route.coords[0]); route.coords.forEach(c => b.extend(c)); fmap.fitBounds(b, { padding: 70, pitch: is3D() ? 50 : 0 }); } });
 }
-let searchT = null;
-$('q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); search(); $('q').blur(); } });
-async function search() {
-  const q = $('q').value.trim(); if (!q) return;
-  const c = fmap.getCenter(), b = fmap.getBounds();
-  try {
-    const j = await getJSON(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=8&accept-language=${S.lang === 'en' ? 'en' : 'fr'}&viewbox=${b.getWest()},${b.getNorth()},${b.getEast()},${b.getSouth()}&q=${encodeURIComponent(q)}`);
-    $('results').innerHTML = j.length ? j.map((r, i) => `<button data-i="${i}"><div style="font-weight:700">${esc(r.name || r.display_name.split(',')[0])}</div><div class="muted">${esc(r.display_name)}</div></button>`).join('') : '<div class="muted">Aucun résultat.</div>';
-    $('results').style.display = 'block';
-    $('results').querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const r = j[+b.dataset.i]; setDest({ name: r.name || r.display_name.split(',')[0], lat: +r.lat, lng: +r.lon }); });
-  } catch { toast('Recherche indisponible pour le moment.'); }
+// Recherche avec suggestions pendant la frappe (Photon : gratuit, fait pour l'autocomplétion)
+let searchT = null, searchCtl = null, lastResults = [];
+const PIN = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true" style="flex:none;opacity:.7"><path d="M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11z"/><circle cx="12" cy="10" r="2"/></svg>';
+function labelOf(f) {
+  const p = f.properties || {}, street = [p.housenumber, p.street].filter(Boolean).join(' ');
+  const title = p.name || street || p.city || 'Lieu';
+  const sub = [p.name && street ? street : '', [p.postcode, p.city || p.town || p.village].filter(Boolean).join(' '), p.country].filter(Boolean).join(', ');
+  return { title, sub };
 }
+function renderResults(list, q) {
+  lastResults = list;
+  if (!q) { $('results').style.display = 'none'; return; }
+  $('results').innerHTML = list.length ? list.map((f, i) => {
+    const { title, sub } = labelOf(f), c = f.geometry.coordinates;
+    const d = pos ? ' · ' + fmtD(dist(pos.latitude, pos.longitude, c[1], c[0])) : '';
+    return `<button data-i="${i}" style="display:flex;gap:10px;align-items:center">${PIN}<span style="min-width:0"><span style="display:block;font-weight:700">${esc(title)}</span><span class="muted" style="display:block">${esc(sub)}${d}</span></span></button>`;
+  }).join('') : `<div class="muted" style="padding:8px 2px">${S.lang === 'en' ? 'No results.' : 'Aucun résultat.'}</div>`;
+  $('results').style.display = 'block';
+  $('results').querySelectorAll('[data-i]').forEach(b => b.onclick = () => pick(+b.dataset.i));
+}
+function pick(i) {
+  const f = lastResults[i]; if (!f) return;
+  const c = f.geometry.coordinates, { title } = labelOf(f);
+  $('q').value = title; $('q').blur();
+  setDest({ name: title, lat: c[1], lng: c[0] });
+}
+async function suggest(q) {
+  if (searchCtl) searchCtl.abort();
+  searchCtl = new AbortController();
+  const near = pos ? `&lat=${pos.latitude}&lon=${pos.longitude}` : (fmap ? `&lat=${fmap.getCenter().lat}&lon=${fmap.getCenter().lng}` : '');
+  try {
+    const j = await getJSON(`https://photon.komoot.io/api/?limit=7&lang=${S.lang === 'en' ? 'en' : 'fr'}${near}&q=${encodeURIComponent(q)}`, { signal: searchCtl.signal });
+    if ($('q').value.trim() === q) renderResults(j.features || [], q);
+  } catch (e) { if (e.name !== 'AbortError') renderResults([], q); }
+}
+$('q').addEventListener('input', () => {
+  const q = $('q').value.trim();
+  clearTimeout(searchT);
+  if (q.length < 3) { renderResults([], q.length ? q : ''); if (!q) $('results').style.display = 'none'; else $('results').style.display = 'none'; return; }
+  searchT = setTimeout(() => suggest(q), 250);
+});
+$('q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (lastResults.length) pick(0); else { const q = $('q').value.trim(); if (q) suggest(q); } } });
+$('q').addEventListener('focus', () => { if (lastResults.length && $('q').value.trim().length >= 3) $('results').style.display = 'block'; });
+$('q').setAttribute('autocomplete', 'off'); $('q').setAttribute('autocorrect', 'off'); $('q').setAttribute('spellcheck', 'false');
 
 // ================= Réglages =================
 function renderSet() {

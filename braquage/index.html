@@ -123,7 +123,9 @@ label.f{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:70
       <label class="f"><span>Butin : <b id="stPtsLbl"></b> pts</span><input type="range" id="stPts" min="25" max="500" step="25"></label>
     </div>
     <div class="pn stack">
-      <div class="row" style="justify-content:space-between"><h2>Lieu</h2><span class="muted">Touche la carte</span></div>
+      <div class="row" style="justify-content:space-between"><h2>Lieu</h2><span class="muted">Tape une adresse ou touche la carte</span></div>
+      <input class="in" id="stSearch" type="search" placeholder="Adresse, lieu, monument…" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" aria-label="Chercher une adresse">
+      <div id="stRes" class="stack" style="gap:0;display:none;background:rgba(0,0,0,.25);border-radius:12px;padding:0 10px"></div>
       <div class="mapbox" id="stMap"></div>
       <button class="btn ghost" id="stHere">PLACER SUR MA POSITION</button>
       <label class="f"><span>Zone de validation : <b id="stRadLbl"></b> m</span><input type="range" id="stRad" min="20" max="150" step="5"></label>
@@ -483,6 +485,7 @@ function openStep(i) {
   $('stPts').value = stepDraft.points; $('stPtsLbl').textContent = stepDraft.points;
   $('stRad').value = stepDraft.radius; $('stRadLbl').textContent = stepDraft.radius;
   $('stDel').style.display = i >= 0 ? '' : 'none';
+  $('stSearch').value = ''; $('stRes').style.display = 'none';
   renderKinds(); show('stepEd');
   setTimeout(() => {
     if (!stepMap) {
@@ -505,6 +508,26 @@ function placeStep(center) {
   stepMarker = htmlMarker(kindHTML(stepDraft.kind), ll).addTo(stepMap);
   if (center) stepMap.jumpTo({ center: ll, zoom: 17 });
 }
+let stT = null, stCtl = null, stList = [];
+$('stSearch').addEventListener('input', () => {
+  const q = $('stSearch').value.trim(); clearTimeout(stT);
+  if (q.length < 3) { $('stRes').style.display = 'none'; return; }
+  stT = setTimeout(async () => {
+    if (stCtl) stCtl.abort(); stCtl = new AbortController();
+    const near = pos ? `&lat=${pos.latitude}&lon=${pos.longitude}` : `&lat=${stepDraft.lat}&lon=${stepDraft.lng}`;
+    try {
+      const r = await fetch(`https://photon.komoot.io/api/?limit=6&lang=fr${near}&q=${encodeURIComponent(q)}`, { signal: stCtl.signal });
+      const j = await r.json(); stList = j.features || [];
+      $('stRes').innerHTML = stList.length ? stList.map((f, i) => { const p = f.properties || {}, street = [p.housenumber, p.street].filter(Boolean).join(' ');
+        return `<button data-r="${i}" style="text-align:left;background:none;border:0;border-bottom:1px solid rgba(255,255,255,.1);padding:10px 0"><b>${esc(p.name || street || p.city || 'Lieu')}</b><div class="muted">${esc([p.name && street ? street : '', [p.postcode, p.city].filter(Boolean).join(' ')].filter(Boolean).join(', '))}</div></button>`; }).join('')
+        : '<div class="muted" style="padding:10px 0">Aucun résultat.</div>';
+      $('stRes').style.display = 'flex';
+      $('stRes').querySelectorAll('[data-r]').forEach(b => b.onclick = () => { const f = stList[+b.dataset.r], c = f.geometry.coordinates;
+        stepDraft.lat = c[1]; stepDraft.lng = c[0]; placeStep(true); $('stRes').style.display = 'none'; $('stSearch').blur();
+        if (!$('stTitle').value.trim() && f.properties?.name) $('stTitle').value = f.properties.name; });
+    } catch {}
+  }, 250);
+});
 $('stPts').oninput = e => { stepDraft.points = +e.target.value; $('stPtsLbl').textContent = stepDraft.points; };
 $('stRad').oninput = e => { stepDraft.radius = +e.target.value; $('stRadLbl').textContent = stepDraft.radius; placeStep(false); };
 $('stHere').onclick = () => { if (!pos) { startGPS(); return toast('Position en cours de recherche…'); } stepDraft.lat = pos.latitude; stepDraft.lng = pos.longitude; placeStep(true); };
