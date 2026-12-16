@@ -320,8 +320,9 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
     <button class="btn ghost" id="openCopilot" style="color:#fff;min-height:44px">INVITER UN COPILOTE (QR CODE)</button>
     <div class="muted">Ton passager scanne le code : depuis son téléphone, il choisit la destination et fait les signalements pour toi.</div>
     <b>Services en direct (clés gratuites)</b>
-    <div class="muted">Trafic en temps réel : crée une clé gratuite sur developer.tomtom.com. Webcams du monde dans l'appli : crée une clé gratuite sur api.windy.com/keys (type « Webcams API »). Colle-les ici : elles restent sur ton téléphone.</div>
+    <div class="muted">Trafic en temps réel : crée une clé gratuite sur developer.tomtom.com. Webcams du monde dans l'appli : crée une clé gratuite sur api.windy.com/keys (type « Webcams API »). Marque et valeur des voitures scannées : clé gratuite sur aistudio.google.com (« Get API key »). Colle-les ici : elles restent sur ton téléphone.</div>
     <input id="kTomtom" placeholder="Clé TomTom (trafic)" autocomplete="off" autocapitalize="off" style="min-height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;padding:0 12px;font-size:16px">
+    <input id="kGemini" placeholder="Clé Google AI Studio (scanner : marque, modèle, valeur)" autocomplete="off" autocapitalize="off" style="min-height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;padding:0 12px;font-size:16px">
     <input id="kWindy" placeholder="Clé Windy (webcams)" autocomplete="off" autocapitalize="off" style="min-height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;padding:0 12px;font-size:16px">
     <button class="btn ghost" id="kSave" style="min-height:40px;color:#fff">ENREGISTRER LES CLÉS</button>
     <b>Mode stream</b><div class="seg" id="segStream"></div>
@@ -416,8 +417,12 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
   <div style="position:relative"><img id="scImg" alt="Véhicule scanné" style="width:100%;border-radius:16px;display:block;max-height:240px;object-fit:cover"><div id="scRar" class="d" style="position:absolute;left:10px;top:10px;padding:4px 10px;border-radius:10px;font-size:13px"></div></div>
   <div class="d" id="scName" style="font-size:26px;text-align:center"></div>
   <div class="muted" id="scSub" style="text-align:center"></div>
+  <div id="scValue" class="pn" style="display:none;text-align:center;font-weight:800"></div>
+  <div class="muted" id="scFact" style="text-align:center;display:none"></div>
+  <button class="btn warm" id="scBrand" style="display:none">C'EST QUELLE MARQUE ?</button>
+  <div id="scBrands" style="display:none;grid-template-columns:repeat(3,1fr);gap:6px"></div>
   <div id="scStats" style="display:flex;flex-direction:column;gap:8px"></div>
-  <div class="muted" style="text-align:center">Le scan reconnaît le type de véhicule, jamais la plaque ni le propriétaire. Tout reste sur ton téléphone.</div>
+  <div class="muted" style="text-align:center">Le scan identifie le véhicule (type, marque, modèle), jamais la plaque ni le propriétaire. Les valeurs sont des estimations indicatives.</div>
   <div class="row"><button class="btn ghost" id="scCol" style="color:#fff">MA COLLECTION</button><button class="btn" id="scAgain">RESCANNER</button></div>
   <button class="btn ghost" data-close="ovScan" style="color:#fff">FERMER</button>
 </div></div>
@@ -2269,20 +2274,27 @@ async function scanVehicle() {
   const side = Math.min(vw, vh) * .8; cv.width = cv.height = 320; cv.getContext('2d').drawImage(v, (vw - side) / 2, (vh - side) / 2, side, side, 0, 0, 320, 320);
   $('scanFx').classList.add('on'); FX.buzz(40);
   const tStart = Date.now(); let res = null, err = false;
+  const big = document.createElement('canvas'); big.width = vw; big.height = vh; big.getContext('2d').drawImage(v, 0, 0);
+  const gP = S.geminiKey ? geminiCar(big) : Promise.resolve(null);
   try { const net = await getNet(); res = spotOf(await net.classify(cv, 5)); } catch { err = true; }
+  const g0 = await gP; if (g0 && g0.vehicule !== false && g0.marque) { err = false; res = res || { key: 'sports car', p: .9 }; res.g = g0; }
   await new Promise(r => setTimeout(r, Math.max(0, 1600 - (Date.now() - tStart))));
   $('scanFx').classList.remove('on');
   if (err) return notif('📡', 'Scanner indisponible', 'Vérifie ta connexion : le scanner se télécharge la 1re fois.', '#FF5F6D');
   if (!res) return notif('🔍', 'Aucun véhicule', 'Vise bien une voiture, une moto ou un camion.', '#9AA3B5');
-  const [name, rar, base] = SPOT[res.key], [rc, xpv] = RARC[rar];
+  let [name, rar, base] = SPOT[res.key]; const g = res.g;
+  if (g) { name = [g.marque, g.modele].filter(Boolean).join(' '); const r0 = { 'commun': 'Commun', 'rare': 'Rare', 'épique': 'Épique', 'epique': 'Épique', 'légendaire': 'Légendaire', 'legendaire': 'Légendaire' }[String(g.rarete || '').toLowerCase()]; if (r0) rar = r0; }
+  const [rc, xpv] = RARC[rar];
   let h = 0; const d = cv.getContext('2d').getImageData(0, 0, 32, 32).data; for (let i = 0; i < d.length; i += 16) h = (h * 31 + d[i]) % 9973;
   const st = base.map((b, i) => Math.max(5, Math.min(99, b + ((h >> i) % 11) - 5)));
   const thumb = (() => { const t = document.createElement('canvas'); t.width = t.height = 160; t.getContext('2d').drawImage(cv, 0, 0, 160, 160); return t.toDataURL('image/jpeg', .7); })();
-  const first = !spots.some(x => x.key === res.key);
-  spots.unshift({ key: res.key, name, rar, st, t: Date.now(), img: thumb }); spots = spots.slice(0, 40); store.set('bn.spots', spots);
+  const first = !spots.some(x => x.key === res.key && (x.name === name));
+  const entry = { key: res.key, name, rar, st, t: Date.now(), img: thumb, gen: g ? [g.generation, g.annees].filter(Boolean).join(' · ') : '' }; spots.unshift(entry); spots = spots.slice(0, 40); store.set('bn.spots', spots);
   PRO.bonus = (PRO.bonus || 0) + xpv + (first ? 50 : 0); savePro(); refreshLevel();
   $('scImg').src = cv.toDataURL('image/jpeg', .85); $('scName').textContent = name.toUpperCase(); $('scRar').textContent = rar.toUpperCase(); $('scRar').style.background = rc;
-  $('scSub').textContent = `Fiabilité ${Math.round(res.p * 100)} % · +${xpv + (first ? 50 : 0)} XP${first ? ' · NOUVEAU dans ta collection !' : ''}`;
+  $('scSub').textContent = `${g ? [g.carrosserie, g.generation, g.annees].filter(Boolean).join(' · ') + ' · ' : `Fiabilité ${Math.round(res.p * 100)} % · `}+${xpv + (first ? 50 : 0)} XP${first ? ' · NOUVEAU dans ta collection !' : ''}`;
+  $('scBrand').style.display = 'none'; $('scBrands').style.display = 'none';
+  if (g) showValue(g.prix_neuf_eur, g.occasion_eur, g.anecdote); else { showValue(null, null, ''); brandPicker(entry); }
   $('scStats').innerHTML = [['Vitesse', st[0]], ['Accélération', st[1]], ['Style', st[2]]].map(([l, n]) => `<div><div style="display:flex;justify-content:space-between;font-weight:800"><span>${l}</span><span>${n}</span></div><div class="statbar"><i style="width:${n}%"></i></div></div>`).join('');
   $('ovScan').classList.add('on'); FX.zone && FX.buzz([80, 60, 160]);
   if (rar === 'Légendaire' || rar === 'Épique') say(S.lang === 'en' ? `Wow, a ${rar === 'Légendaire' ? 'legendary' : 'epic'} spot!` : `Waouh, un spot ${rar.toLowerCase()} !`);
@@ -2290,11 +2302,58 @@ async function scanVehicle() {
 function renderSpots() {
   const by = {}; spots.forEach(x => { (by[x.key] = by[x.key] || { ...x, n: 0 }).n++; });
   const total = Object.keys(SPOT).length, got = Object.keys(by).length;
-  $('spList').innerHTML = `<div class="muted" style="text-align:center">${got} / ${total} types découverts</div>` + (Object.values(by).map(x => `<div style="display:flex;gap:10px;align-items:center;background:rgba(255,255,255,.06);border-radius:14px;padding:8px"><img src="${x.img}" alt="" style="width:52px;height:52px;border-radius:10px;object-fit:cover"><div style="flex:1"><div style="font-weight:800">${esc(x.name)}</div><div class="muted">${x.n} spot${x.n > 1 ? 's' : ''}</div></div><div class="d" style="font-size:11px;padding:4px 8px;border-radius:8px;background:${RARC[x.rar][0]}">${x.rar.toUpperCase()}</div></div>`).join('') || '<div class="muted" style="text-align:center">Aucun spot. Ouvre la caméra et touche SCAN devant un véhicule.</div>');
+  $('spList').innerHTML = `<div class="muted" style="text-align:center">${got} / ${total} types découverts</div>` + (Object.values(by).map(x => `<div style="display:flex;gap:10px;align-items:center;background:rgba(255,255,255,.06);border-radius:14px;padding:8px"><img src="${x.img}" alt="" style="width:52px;height:52px;border-radius:10px;object-fit:cover"><div style="flex:1"><div style="font-weight:800">${esc(x.brand ? x.brand + ' · ' + x.name : x.name)}</div><div class="muted">${x.n} spot${x.n > 1 ? 's' : ''}</div></div><div class="d" style="font-size:11px;padding:4px 8px;border-radius:8px;background:${RARC[x.rar][0]}">${x.rar.toUpperCase()}</div></div>`).join('') || '<div class="muted" style="text-align:center">Aucun spot. Ouvre la caméra et touche SCAN devant un véhicule.</div>');
 }
 $('camScan').onclick = scanVehicle;
 $('scAgain').onclick = () => { $('ovScan').classList.remove('on'); scanVehicle(); };
 $('scCol').onclick = () => { renderSpots(); $('ovScan').classList.remove('on'); $('ovSpots').classList.add('on'); };
+
+// Marque, modèle et valeur estimée : Gemini (clé gratuite Google AI Studio) si présente, sinon choix manuel de la marque
+const BRANDS = { 'Peugeot': [18, 55], 'Renault': [16, 50], 'Citroën': [17, 45], 'Dacia': [12, 30], 'DS': [32, 65], 'Volkswagen': [20, 60], 'Audi': [35, 140], 'BMW': [38, 160],
+  'Mercedes': [38, 180], 'Porsche': [75, 250], 'Toyota': [18, 70], 'Tesla': [40, 110], 'Ford': [18, 80], 'Fiat': [14, 35], 'Opel': [17, 45], 'Hyundai': [16, 55], 'Kia': [16, 60],
+  'Nissan': [17, 60], 'Seat / Cupra': [18, 55], 'Skoda': [18, 50], 'Volvo': [38, 90], 'Mini': [25, 50], 'Land Rover': [45, 180], 'Jeep': [25, 75], 'Mazda': [20, 45],
+  'Alfa Romeo': [32, 90], 'Lexus': [40, 120], 'Ferrari': [200, 500], 'Lamborghini': [220, 550], 'McLaren': [200, 450], 'Bentley': [180, 330], 'Rolls-Royce': [350, 600],
+  'Aston Martin': [170, 350], 'Maserati': [80, 200], 'Bugatti': [2500, 4000] };
+const RAR_OF = maxk => maxk >= 300 ? 'Légendaire' : maxk >= 120 ? 'Épique' : maxk >= 50 ? 'Rare' : 'Commun';
+const eur = k => k >= 1000 ? (k / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' M€' : Math.round(k).toLocaleString('fr-FR') + ' k€';
+async function geminiCar(cv) {
+  const t = document.createElement('canvas'), W = 640, H = Math.round(640 * cv.height / cv.width); t.width = W; t.height = H; t.getContext('2d').drawImage(cv, 0, 0, W, H);
+  const b64 = t.toDataURL('image/jpeg', .8).split(',')[1];
+  const prompt = `Tu identifies des véhicules pour un jeu de carspotting en France. Regarde le véhicule principal de la photo.
+Réponds UNIQUEMENT en JSON : {"vehicule":true|false,"marque":"","modele":"","generation":"","annees":"","carrosserie":"","prix_neuf_eur":[min,max],"occasion_eur":[min,max],"rarete":"commun|rare|épique|légendaire","anecdote":"une phrase fun"}.
+Prix en euros, marché français, estimation indicative. Ne lis JAMAIS la plaque d'immatriculation et ne décris aucune personne. Si tu n'es pas sûr du modèle, donne la marque et laisse modele vide.`;
+  for (const model of ['gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-2.5-flash']) {
+    try {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': S.geminiKey },
+        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: 'image/jpeg', data: b64 } }] }], generationConfig: { responseMimeType: 'application/json', temperature: .2 } }) });
+      if (r.status === 400 || r.status === 401 || r.status === 403) { const j = await r.json().catch(() => ({})); if (/API key/i.test(j.error?.message || '')) { toast('Clé Google AI Studio refusée : vérifie-la dans les Réglages.'); return null; } continue; }
+      if (r.status === 429) { toast('Quota gratuit du scanner atteint pour aujourd’hui.'); return null; }
+      if (!r.ok) continue;
+      const j = await r.json(), txt = j.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
+      const o = JSON.parse(txt.replace(/^```json|```$/g, '').trim()); return o;
+    } catch {}
+  }
+  return null;
+}
+function showValue(neuf, occ, fact) {
+  const parts = [];
+  if (Array.isArray(neuf) && neuf[1]) parts.push(`Neuf : ${eur(neuf[0] / 1000)} – ${eur(neuf[1] / 1000)}`);
+  if (Array.isArray(occ) && occ[1]) parts.push(`Occasion : ${eur(occ[0] / 1000)} – ${eur(occ[1] / 1000)}`);
+  $('scValue').style.display = parts.length ? '' : 'none'; $('scValue').innerHTML = parts.length ? '💰 Valeur estimée<br>' + parts.join('<br>') : '';
+  $('scFact').style.display = fact ? '' : 'none'; $('scFact').textContent = fact || '';
+}
+function brandPicker(entry) {
+  $('scBrand').style.display = ''; $('scBrands').style.display = 'none';
+  $('scBrand').onclick = () => { $('scBrands').style.display = $('scBrands').style.display === 'grid' ? 'none' : 'grid'; };
+  $('scBrands').innerHTML = Object.keys(BRANDS).map(b => `<button class="btn ghost" data-br="${b}" style="min-height:40px;font-size:11px;color:#fff;padding:0 4px">${b.toUpperCase()}</button>`).join('');
+  $('scBrands').querySelectorAll('[data-br]').forEach(x => x.onclick = () => {
+    const b = x.dataset.br, [mn, mx] = BRANDS[b], rar = RAR_OF(mx);
+    entry.brand = b; entry.rar = rar; store.set('bn.spots', spots);
+    $('scName').textContent = `${b} · ${entry.name}`.toUpperCase(); $('scRar').textContent = rar.toUpperCase(); $('scRar').style.background = RARC[rar][0];
+    showValue([mn * 1000, mx * 1000], null, 'Prix neuf indicatif de la gamme. Ajoute ta clé Google AI Studio gratuite pour la reconnaissance automatique du modèle.');
+    $('scBrand').style.display = 'none'; $('scBrands').style.display = 'none';
+  });
+}
 
 // ================= Sons et vibrations =================
 const FX = (() => {
@@ -2349,7 +2408,7 @@ $('tglTraffic').onclick = () => {
   notif('🚦', S.traffic ? 'Trafic affiché' : 'Trafic masqué', S.traffic ? 'Vert fluide · orange ralenti · rouge bouché' : '', '#FF5F6D', false);
 };
 $('kSave').onclick = () => {
-  S.tomtomKey = $('kTomtom').value.trim() || null; S.windyKey = $('kWindy').value.trim() || null;
+  S.tomtomKey = $('kTomtom').value.trim() || null; S.windyKey = $('kWindy').value.trim() || null; S.geminiKey = $('kGemini').value.trim() || null;
   if (S.tomtomKey && S.traffic == null) S.traffic = true;
   saveS(); setTraffic(fmap); setTraffic(rmap); trafficUI(); toast('Clés enregistrées sur ce téléphone.');
 };
@@ -2836,7 +2895,7 @@ function renderSet() {
     $('vReset').onclick = () => { if (S.vp) delete S.vp[g]; saveS(); renderSet(); say(line('hello')); }; }
   seg('segZone', [['on', 'Activées'], ['off', 'Coupées']], S.zones ? 'on' : 'off', v => { S.zones = v === 'on'; });
   seg('segEv', [['on', 'Activées'], ['off', 'Coupées']], S.evAlerts === false ? 'off' : 'on', v => { S.evAlerts = v === 'on'; checkEvents(); });
-  $('kTomtom').value = S.tomtomKey || ''; $('kWindy').value = S.windyKey || '';
+  $('kTomtom').value = S.tomtomKey || ''; $('kWindy').value = S.windyKey || ''; $('kGemini').value = S.geminiKey || '';
   seg('segSound', [['on', 'Activés'], ['off', 'Coupés']], S.sound === false ? 'off' : 'on', v => { S.sound = v === 'on'; if (S.sound) FX.msg(); });
   seg('segVibe', [['on', 'Activées'], ['off', 'Coupées']], S.vibe === false ? 'off' : 'on', v => { S.vibe = v === 'on'; if (S.vibe) FX.buzz([150, 80, 150]); });
   $('testFx').onclick = () => { FX.zone(); setTimeout(() => say(line('zone')), 650); };
