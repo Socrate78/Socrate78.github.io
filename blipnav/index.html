@@ -235,6 +235,7 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
     <div class="favs" id="mapFavs"></div>
     <div class="row chips" style="align-items:center;gap:8px;flex-wrap:nowrap"><button class="chip" id="openMeets" style="flex:none;border-color:#B14BFF"><span class="blip" style="width:22px;height:22px;background:#B14BFF"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M5 21V4h12l-2 4 2 4H5"/></svg></span>Rassemblements</button><button class="chip" id="openCams" style="flex:none;border-color:#2F7BFF;padding:5px 11px">📹 Webcams</button><button class="chip" id="tglTraffic" style="flex:none;border-color:#FF5F6D;padding:5px 11px">🚦 Trafic</button><button class="v3d" id="f3d" style="position:static;flex:none;height:38px;min-width:46px" aria-label="Basculer 3D ou 2D">3D</button></div>
     <div class="chips" id="chips"></div>
+    <div class="chips" id="camJump" style="display:none"></div>
   </div>
   <div class="pn" id="zoomHint" style="display:none;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:600;text-align:center;font-weight:700">Zoome pour voir les lieux</div>
   <button id="toRadar" aria-label="Revenir à la mini-carte ronde" style="position:absolute;right:14px;bottom:calc(env(safe-area-inset-bottom) + 92px);z-index:650;width:74px;height:74px;border-radius:50%;border:0;padding:5px;background:conic-gradient(var(--warm),var(--accent),var(--third),var(--route),var(--warm));box-shadow:0 6px 20px rgba(0,0,0,.45)"><span style="display:flex;width:100%;height:100%;border-radius:50%;background:#1b1535;align-items:center;justify-content:center;flex-direction:column;gap:2px;color:#fff;font:400 10px Bungee,system-ui" id="toRadarIn">RADAR</span></button>
@@ -2511,16 +2512,41 @@ $('w1Close').onclick = () => { w1Reset(); $('ovCam1').classList.remove('on'); };
 // Caméras routières publiques (données ouvertes OpenTrafficCamMap, licence MIT) : sans clé
 let ocams = null, ocamsP = null;
 async function openCamsData() { if (ocams) return ocams; ocamsP = ocamsP || fetch('../shared/cams-usa.json').then(r => r.json()).then(a => (ocams = a)).catch(() => (ocamsP = null, [])); return ocamsP; }
+// Autres réseaux publics ouverts, chargés en direct (sans clé) : Londres (TfL), New York (NYC DOT), Finlande (Digitraffic)
+const PROV = [
+  { id: 'us', box: [18, 72, -170, -60], load: openCamsData },
+  { id: 'london', box: [51.2, 51.75, -0.6, 0.35], load: async () => {
+      const j = await fetch('https://api.tfl.gov.uk/Place/Type/JamCam').then(r => r.json());
+      return j.map(p => { const g = k => (p.additionalProperties || []).find(a => a.key === k)?.value; const v = g('videoUrl'), im = g('imageUrl'); return [p.lat, p.lon, p.commonName || 'Londres', v || im, v ? 2 : 0]; }).filter(c => c[3]); } },
+  { id: 'nyc', box: [40.45, 40.95, -74.3, -73.65], load: async () => {
+      const j = await fetch('https://webcams.nyctmc.org/api/cameras').then(r => r.json());
+      return j.filter(c => c.isOnline !== false && c.latitude).map(c => [c.latitude, c.longitude, c.name || 'New York', c.imageUrl || `https://webcams.nyctmc.org/api/cameras/${c.id}/image`, 0]); } },
+  { id: 'lyon', box: [45.55, 45.95, 4.6, 5.15], load: async () => {   // Métropole de Lyon, caméras Criter (Licence Ouverte)
+      const j = await fetch('https://data.grandlyon.com/geoserver/metropole-de-lyon/ows?SERVICE=WFS&VERSION=2.0.0&request=GetFeature&typename=metropole-de-lyon:pvo_patrimoine_voirie.pvocameracriter&outputFormat=application/json&SRSNAME=EPSG:4326').then(r => r.json());
+      return (j.features || []).map(f => { const pr = f.properties || {}, url = Object.values(pr).find(v => typeof v === 'string' && /^https?:\/\/.+\.(jpe?g|png)(\?|$)/i.test(v)) || Object.values(pr).find(v => typeof v === 'string' && /^https?:\/\/.*(cam|image|jpg)/i.test(v)); const c = f.geometry?.coordinates || []; const pt = Array.isArray(c[0]) ? c[0] : c; return [pt[1], pt[0], pr.nom || pr.libelle || pr.name || 'Lyon', url, 0]; }).filter(c => c[3] && isFinite(c[0])); } },
+  { id: 'fi', box: [59.5, 70.2, 19.5, 31.6], load: async () => {
+      const j = await fetch('https://tie.digitraffic.fi/api/weathercam/v1/stations').then(r => r.json());
+      const out = []; for (const f of j.features || []) { const [lng, lat] = f.geometry?.coordinates || []; for (const pr of (f.properties?.presets || []).slice(0, 1)) out.push([lat, lng, f.properties.name || 'Finlande', `https://weathercam.digitraffic.fi/${pr.id}.jpg`, 0]); } return out; } },
+];
+const provData = {}, provP = {};
+async function camsIn(b) {
+  const out = [];
+  for (const p of PROV) {
+    const [s0, n0, w0, e0] = p.box; if (b.getNorth() < s0 || b.getSouth() > n0 || b.getEast() < w0 || b.getWest() > e0) continue;
+    if (!provData[p.id]) { provP[p.id] = provP[p.id] || p.load().then(a => (provData[p.id] = a || [])).catch(() => { provP[p.id] = null; return []; }); await provP[p.id]; }
+    for (const c of provData[p.id] || []) if (c[0] > b.getSouth() && c[0] < b.getNorth() && c[1] > b.getWest() && c[1] < b.getEast()) out.push(c);
+  }
+  return out;
+}
 async function openCamView() {
   const m = fmap; if (!m?._ready) return; const b = m.getBounds();
-  const inUS = b.getEast() > -170 && b.getWest() < -60 && b.getNorth() > 18 && b.getSouth() < 72;
   let feats = [];
-  if (wcOn && inUS) { const a = await openCamsData(); feats = a.filter(c => c[0] > b.getSouth() && c[0] < b.getNorth() && c[1] > b.getWest() && c[1] < b.getEast()).slice(0, 800).map((c, i) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [c[1], c[0]] }, properties: { d: c[2], u: c[3], v: c[4] } })); }
+  if (wcOn) { const a = await camsIn(b); feats = a.filter(() => true).slice(0, 900).map((c, i) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [c[1], c[0]] }, properties: { d: c[2], u: c[3], v: c[4] } })); }
   const data = { type: 'FeatureCollection', features: feats };
   if (m.getSource('ocams')) m.getSource('ocams').setData(data);
   else {
     m.addSource('ocams', { type: 'geojson', data });
-    m.addLayer({ id: 'ocams', type: 'circle', source: 'ocams', paint: { 'circle-color': ['case', ['==', ['get', 'v'], 1], '#E8342B', '#2F7BFF'], 'circle-radius': ['interpolate', ['linear'], ['zoom'], 6, 3, 12, 7, 16, 11], 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
+    m.addLayer({ id: 'ocams', type: 'circle', source: 'ocams', paint: { 'circle-color': ['case', ['>=', ['get', 'v'], 1], '#E8342B', '#2F7BFF'], 'circle-radius': ['interpolate', ['linear'], ['zoom'], 6, 3, 12, 7, 16, 11], 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
     m.on('click', 'ocams', e => { const p = e.features?.[0]?.properties; if (p) openOpenCam(p); });
     m.on('mouseenter', 'ocams', () => m.getCanvas().style.cursor = 'pointer');
   }
@@ -2530,6 +2556,7 @@ async function openOpenCam(p) {
   w1Reset(); $('w1Title').textContent = p.d || 'Caméra routière'; $('w1Where').textContent = 'Caméra publique du réseau routier'; $('w1Frame').style.display = 'none';
   $('w1Link').textContent = 'Données ouvertes OpenTrafficCamMap · caméras publiques'; $('w1Link').href = 'https://github.com/AidanWelch/OpenTrafficCamMap';
   $('ovCam1').classList.add('on');
+  if (+p.v === 2) { const v = $('w1Vid'); v.style.display = ''; v.loop = true; v.src = p.u; v.play().catch(() => {}); return; }
   if (+p.v === 1) {
     const v = $('w1Vid'); v.style.display = ''; $('w1Live').style.display = '';
     if (v.canPlayType('application/vnd.apple.mpegurl')) { v.src = p.u; v.play().catch(() => {}); }
@@ -2539,11 +2566,16 @@ async function openOpenCam(p) {
     img.onerror = () => { $('w1Where').textContent = 'Caméra momentanément hors ligne.'; };
   }
 }
+const JUMPS = [['📍 Autour de moi', 0, 0, 12], ['🇫🇷 Lyon', 4.835, 45.76, 12], ['🇫🇷 Paris', 2.35, 48.857, 12], ['🇬🇧 Londres', -0.12, 51.507, 12], ['🗽 New York', -73.98, 40.75, 12], ['🌴 Los Angeles', -118.25, 34.05, 11], ['🇫🇮 Finlande', 24.94, 60.17, 9], ['🌉 San Francisco', -122.42, 37.77, 11], ['🌺 Hawaï', -157.86, 21.31, 10], ['🗼 Tokyo', 139.7, 35.68, 11], ['🇮🇹 Rome', 12.49, 41.89, 12], ['🇪🇸 Barcelone', 2.17, 41.39, 12]];
+function camJumpUI() {
+  $('camJump').style.display = wcOn ? 'flex' : 'none';
+  if (!$('camJump').children.length) { $('camJump').innerHTML = JUMPS.map((j, i) => `<button class="chip" data-j="${i}" style="padding:5px 11px;border-color:#2F7BFF">${j[0]}</button>`).join(''); $('camJump').querySelectorAll('[data-j]').forEach(b => b.onclick = () => { const j = JUMPS[+b.dataset.j]; const c = j[1] || j[2] ? [j[1], j[2]] : pos ? [pos.longitude, pos.latitude] : [2.35, 48.857]; fmap.flyTo({ center: c, zoom: j[1] || j[2] ? j[3] : 10, pitch: 0, duration: 2200 }); }); }
+}
 function webcamsToggle() {
-  wcOn = !wcOn; $('openCams').style.background = wcOn ? '#2F7BFF' : '';
-  openCamView().then(n => { if (wcOn && !n && !KEY.windy()) { notif('🗽', 'Caméras ouvertes : USA', 'Je t’emmène à Los Angeles pour voir les caméras en direct', '#2F7BFF', false); fmap.flyTo({ center: [-118.25, 34.05], zoom: 11, pitch: 0, duration: 2500 }); } });
+  wcOn = !wcOn; $('openCams').style.background = wcOn ? '#2F7BFF' : ''; camJumpUI();
+  openCamView().then(n => { if (wcOn && !n && !KEY.windy()) { notif('🗽', 'Pas de caméra ouverte ici', 'Je t’emmène à Los Angeles. Essaie aussi Lyon, Londres, New York ou la Finlande.', '#2F7BFF', false); fmap.flyTo({ center: [-118.25, 34.05], zoom: 11, pitch: 0, duration: 2500 }); } });
   if (!wcOn) { for (const mk of wcams.values()) mk.remove(); wcams.clear(); return; }
-  notif('📹', 'Webcams du monde', KEY.windy() ? 'Touche une caméra pour la regarder' : 'Caméras routières en direct (USA) · rouge = vidéo', '#2F7BFF', false); loadWebcams();
+  notif('📹', 'Webcams du monde', KEY.windy() ? 'Touche une caméra pour la regarder' : 'Caméras routières · rouge = vidéo, bleu = photo', '#2F7BFF', false); loadWebcams();
 }
 
 $('camsChip').onclick = e => {
