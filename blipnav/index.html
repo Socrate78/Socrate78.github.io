@@ -311,6 +311,8 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
     <b>Overlay de stream (OBS)</b><div class="seg" id="segOverlay"></div>
     <div class="muted" id="overlayInfo">Affiche ton radar en direct dans OBS : ajoute une « Source navigateur » avec ton lien, en 600 x 600.</div>
     <button class="btn ghost" id="copyOverlay" style="min-height:44px;display:none">COPIER MON LIEN OVERLAY</button>
+    <b>Partager ma vitesse pour le trafic (anonyme)</b><div class="seg" id="segShareTf"></div>
+    <div class="muted">Sans pseudo ni identifiant, jamais dans tes zones privées. C'est grâce à ça que tout le monde voit les bouchons.</div>
     <b>Sons (alertes, messages, sonnerie)</b><div class="seg" id="segSound"></div>
     <b>Vibrations</b><div class="seg" id="segVibe"></div>
     <button class="btn ghost" id="testFx" style="min-height:40px;color:#fff">TESTER L'ALERTE ZONE DE CONTRÔLE</button>
@@ -1428,6 +1430,7 @@ function liveTick() {
   if (typeof chatTopics === 'function') cells.push(...chatTopics());
   if (typeof roadTopics === 'function') cells.push(...roadTopics());
   if (typeof reviewTopics === 'function') cells.push(...reviewTopics());
+  if (typeof crowdTopics === 'function') cells.push(...crowdTopics());
   const key = cells.join(',');
   if (key !== liveCells) { liveCells = key; Live.setSubs(cells); if (!vis) clearOthers(); }
   const now = Date.now(), moved = !lastPubLL || dist(lastPubLL[0], lastPubLL[1], pos.latitude, pos.longitude) > 8;
@@ -2406,6 +2409,45 @@ const FX = (() => {
 const CFG = { tomtom: '', windy: '', scanProxy: '' };
 const KEY = { tomtom: () => S.tomtomKey || CFG.tomtom, windy: () => S.windyKey || CFG.windy };
 
+// ================= Trafic BlipNav (calculé par les joueurs, gratuit, sans clé) =================
+// Chaque téléphone envoie, de façon anonyme (sans pseudo ni identifiant), sa vitesse et la limitation du tronçon.
+// Rien n'est envoyé dans les zones privées ni à l'arrêt prolongé. Les points s'effacent au bout de 10 minutes.
+const crowd = new Map(); let crowdLast = null, crowdT = 0;
+const crowdOn = () => S.traffic !== false;
+function crowdTopics() { if (!pos || !crowdOn()) return []; const ci = Math.floor(pos.latitude * 10), cj = Math.floor(pos.longitude * 10), t = []; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) t.push(`tf/${ci + a}_${cj + b}`); return t; }
+function crowdPub() {
+  if (!pos || S.shareTraffic === false || !Live.connected || inPrivate() || (pos.accuracy || 0) > 40) return;
+  const kmh = Math.max(0, (pos.speed || 0) * 3.6), now = Date.now();
+  if (!crowdLast) { crowdLast = [pos.latitude, pos.longitude]; return; }
+  if (dist(crowdLast[0], crowdLast[1], pos.latitude, pos.longitude) < 25) return;   // à l'arrêt / garé : rien
+  if (now - crowdT < 7000 || kmh > 220) return;
+  crowdLast = [pos.latitude, pos.longitude]; crowdT = now;
+  const lim = nearestLimit(pos.latitude, pos.longitude);
+  Live.pub(`tf/${Math.floor(pos.latitude * 10)}_${Math.floor(pos.longitude * 10)}`, { a: +pos.latitude.toFixed(4), o: +pos.longitude.toFixed(4), v: Math.round(kmh), l: lim || 0, h: Math.round(heading / 45) % 8 });
+}
+setInterval(crowdPub, 3000);
+Live.on((topic, d) => {
+  if (!topic.startsWith('tf/') || !isFinite(+d.a) || !isFinite(+d.o) || !isFinite(+d.v)) return;
+  const key = `${(+d.a).toFixed(4)}_${(+d.o).toFixed(4)}_${+d.h || 0}`;
+  crowd.set(key, { a: +d.a, o: +d.o, v: Math.min(220, Math.max(0, +d.v)), l: +d.l || 0, t: Date.now() });
+  if (crowd.size > 3000) { const old = [...crowd.entries()].sort((x, y) => x[1].t - y[1].t).slice(0, 500); old.forEach(([k]) => crowd.delete(k)); }
+  crowdDirty = true;
+});
+let crowdDirty = false;
+function crowdColor(p) { const r = p.l ? p.v / p.l : p.v / 50; return r < .35 ? '#E8342B' : r < .65 ? '#FF9F1C' : '#3DDC84'; }
+function crowdGeo() {
+  const now = Date.now(), f = [];
+  for (const [k, p] of crowd) { const age = now - p.t; if (age > 600000) { crowd.delete(k); continue; } f.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [p.o, p.a] }, properties: { c: crowdColor(p), op: Math.max(.25, 1 - age / 600000) } }); }
+  return { type: 'FeatureCollection', features: f };
+}
+function crowdDraw(m) {
+  if (!m?._ready) return; const on = crowdOn(), data = crowdGeo();
+  if (!on) { if (m.getLayer('crowd')) m.removeLayer('crowd'); if (m.getSource('crowd')) m.removeSource('crowd'); return; }
+  if (m.getSource('crowd')) m.getSource('crowd').setData(data);
+  else { m.addSource('crowd', { type: 'geojson', data }); m.addLayer({ id: 'crowd', type: 'circle', source: 'crowd', paint: { 'circle-color': ['get', 'c'], 'circle-opacity': ['get', 'op'], 'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 3, 16, 8, 18, 14], 'circle-blur': .35, 'circle-stroke-width': 0 } }, m.getLayer('road-names') ? 'road-names' : undefined); }
+}
+setInterval(() => { crowdDraw(rmap); crowdDraw(fmap); crowdDirty = false; }, 4000);
+
 // ================= Trafic en temps réel (TomTom) =================
 function setTraffic(m) {
   if (!m?._ready) return; const on = S.traffic !== false && KEY.tomtom();
@@ -2415,11 +2457,10 @@ function setTraffic(m) {
   const before = m.getLayer('road-names') ? 'road-names' : undefined;
   m.addLayer({ id: 'traffic', type: 'raster', source: 'traffic', paint: { 'raster-opacity': .9 } }, before);
 }
-function trafficUI() { $('tglTraffic').style.background = S.traffic !== false && KEY.tomtom() ? '#FF5F6D' : ''; }
+function trafficUI() { $('tglTraffic').style.background = S.traffic !== false ? '#FF5F6D' : ''; }
 $('tglTraffic').onclick = () => {
-  if (!KEY.tomtom()) { toast('Trafic bientôt disponible.'); return; }
-  S.traffic = S.traffic === false; saveS(); setTraffic(fmap); setTraffic(rmap); trafficUI();
-  notif('🚦', S.traffic !== false ? 'Trafic affiché' : 'Trafic masqué', S.traffic !== false ? 'Vert fluide · orange ralenti · rouge bouché' : '', '#FF5F6D', false);
+  S.traffic = S.traffic === false; saveS(); setTraffic(fmap); setTraffic(rmap); crowdDraw(fmap); crowdDraw(rmap); liveTick(); trafficUI();
+  notif('🚦', S.traffic !== false ? 'Trafic affiché' : 'Trafic masqué', S.traffic !== false ? (KEY.tomtom() ? 'Vert fluide · orange ralenti · rouge bouché' : 'Calculé en direct avec les joueurs BlipNav autour de toi') : '', '#FF5F6D', false);
 };
 $('kSave').onclick = () => {
   S.tomtomKey = $('kTomtom').value.trim() || null; S.windyKey = $('kWindy').value.trim() || null; S.geminiKey = $('kGemini').value.trim() || null;
@@ -2910,6 +2951,7 @@ function renderSet() {
   seg('segZone', [['on', 'Activées'], ['off', 'Coupées']], S.zones ? 'on' : 'off', v => { S.zones = v === 'on'; });
   seg('segEv', [['on', 'Activées'], ['off', 'Coupées']], S.evAlerts === false ? 'off' : 'on', v => { S.evAlerts = v === 'on'; checkEvents(); });
   $('kTomtom').value = S.tomtomKey || ''; $('kWindy').value = S.windyKey || ''; $('kGemini').value = S.geminiKey || '';
+  seg('segShareTf', [['on', 'Activé'], ['off', 'Coupé']], S.shareTraffic === false ? 'off' : 'on', v => { S.shareTraffic = v === 'on'; });
   seg('segSound', [['on', 'Activés'], ['off', 'Coupés']], S.sound === false ? 'off' : 'on', v => { S.sound = v === 'on'; if (S.sound) FX.msg(); });
   seg('segVibe', [['on', 'Activées'], ['off', 'Coupées']], S.vibe === false ? 'off' : 'on', v => { S.vibe = v === 'on'; if (S.vibe) FX.buzz([150, 80, 150]); });
   $('testFx').onclick = () => { FX.zone(); setTimeout(() => say(line('zone')), 650); };
