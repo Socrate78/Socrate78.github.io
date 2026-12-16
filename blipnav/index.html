@@ -458,10 +458,19 @@ function drawRoute() {
 }
 
 // ================= Données OSM =================
-const OVERPASS = 'https://overpass-api.de/api/interpreter';
-async function overpass(q) { return getJSON(OVERPASS, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }); }
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+let opIdx = 0;
+async function overpass(q) {
+  let err;
+  for (let k = 0; k < OVERPASS.length; k++) {
+    const url = OVERPASS[(opIdx + k) % OVERPASS.length];
+    try { const j = await getJSON(url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }); opIdx = (opIdx + k) % OVERPASS.length; return j; }
+    catch (e) { err = e; }
+  }
+  throw err;
+}
 // Lieux chargés par cases de ~2 km, partout dans le monde, puis gardés en mémoire
-const CELL = 0.02, poiById = new Map(), cellsDone = new Set(), cellsLoading = new Set();
+const CELL = 0.01, poiById = new Map(), cellsDone = new Set(), cellsLoading = new Set();
 const cellKey = (i, j) => i + ':' + j;
 function cellsIn(s, w, n, e) {
   const out = [];
@@ -471,20 +480,29 @@ function cellsIn(s, w, n, e) {
 let poiQueue = Promise.resolve();
 function loadArea(s, w, n, e, force) {
   const all = cellsIn(s, w, n, e);
-  if (all.length > 30) return false;                       // trop dézoomé
+  if (all.length > 48) return false;                       // trop dézoomé
   const todo = all.filter(([i, j]) => force || (!cellsDone.has(cellKey(i, j)) && !cellsLoading.has(cellKey(i, j))));
   if (!todo.length) return true;
   todo.forEach(([i, j]) => cellsLoading.add(cellKey(i, j)));
-  const bs = Math.min(...todo.map(c => c[0])) * CELL, bn = (Math.max(...todo.map(c => c[0])) + 1) * CELL;
-  const bw = Math.min(...todo.map(c => c[1])) * CELL, be = (Math.max(...todo.map(c => c[1])) + 1) * CELL;
-  poiQueue = poiQueue.then(() => fetchPOIs(bs, bw, bn, be, todo)).catch(() => {});
+  // petites requêtes (3 cases max, ~1 x 3 km) : rapides et acceptées par le serveur gratuit
+  const rows = {};
+  todo.forEach(c => (rows[c[0]] = rows[c[0]] || []).push(c));
+  const center = fmap ? fmap.getCenter() : (pos ? { lat: pos.latitude, lng: pos.longitude } : null);
+  const chunks = [];
+  for (const r of Object.values(rows)) { r.sort((a, b) => a[1] - b[1]); for (let k = 0; k < r.length; k += 4) chunks.push(r.slice(k, k + 4)); }
+  if (center) chunks.sort((a, b) => Math.abs(a[0][0] * CELL - center.lat) + Math.abs(a[0][1] * CELL - center.lng) - Math.abs(b[0][0] * CELL - center.lat) - Math.abs(b[0][1] * CELL - center.lng));
+  chunks.slice(4).flat().forEach(([i, j]) => cellsLoading.delete(cellKey(i, j)));   // le reste au prochain mouvement
+  for (const ch of chunks.slice(0, 4)) {
+    const bs = ch[0][0] * CELL, bn = bs + CELL, bw = ch[0][1] * CELL, be = (ch[ch.length - 1][1] + 1) * CELL;
+    poiQueue = poiQueue.then(() => fetchPOIs(bs, bw, bn, be, ch)).catch(() => {});
+  }
   return true;
 }
 async function fetchPOIs(s, w, n, e, cells) {
   poiBusy = true; $('here').textContent = S.lang === 'en' ? 'LOADING…' : 'CHARGEMENT…';
-  const q = `[out:json][timeout:25][bbox:${s.toFixed(4)},${w.toFixed(4)},${n.toFixed(4)},${e.toFixed(4)}];(nwr["historic"~"^(monument|castle|memorial|ruins|city_gate|tower|archaeological_site|fort|manor|church)$"];nwr["natural"="beach"];nwr["leisure"="fitness_centre"];nwr["shop"~"^(clothes|hairdresser|barber|supermarket|car_repair)$"];nwr["amenity"~"^(restaurant|fast_food|cafe|bar|pub|fuel|car_wash|bank|pharmacy|hospital|police)$"];nwr["tourism"="hotel"];);out center tags 1500;`;
+  const q = `[out:json][timeout:20][bbox:${s.toFixed(4)},${w.toFixed(4)},${n.toFixed(4)},${e.toFixed(4)}];(nwr["historic"~"^(monument|castle|memorial|ruins|city_gate|tower|archaeological_site|fort|manor|church)$"];nwr["natural"="beach"];nwr["leisure"="fitness_centre"];nwr["shop"~"^(clothes|hairdresser|barber|supermarket|car_repair)$"];nwr["amenity"~"^(restaurant|fast_food|cafe|bar|pub|fuel|car_wash|bank|pharmacy|hospital|police)$"];nwr["tourism"="hotel"];);out center tags 600;`;
   try {
-    const j = await overpass(q), per = {}, cap = 40 * cells.length;
+    const j = await overpass(q), per = {}, cap = 25 * cells.length;
     for (const el of j.elements) {
       const t = el.tags || {}, c = CATS.find(c => c[3](t)); if (!c) continue;
       const la = el.lat ?? el.center?.lat, lo = el.lon ?? el.center?.lon; if (la == null) continue;
@@ -494,17 +512,17 @@ async function fetchPOIs(s, w, n, e, cells) {
     cells.forEach(([i, k]) => cellsDone.add(cellKey(i, k)));
     pois = [...poiById.values()];
     drawPOIs(); if (pos) onPos({ coords: pos });
-  } catch { toast(S.lang === 'en' ? 'Places unavailable right now, retrying soon.' : 'Lieux indisponibles pour le moment, nouvel essai bientôt.'); }
+  } catch { if (Date.now() - (fetchPOIs.t || 0) > 60000) { fetchPOIs.t = Date.now(); toast(S.lang === 'en' ? 'Places server busy, retrying soon.' : 'Serveur des lieux occupé, nouvel essai dans un instant.'); } setTimeout(() => { loadView(false); if (pos) loadPOIs(pos.latitude, pos.longitude); }, 8000); }
   cells.forEach(([i, k]) => cellsLoading.delete(cellKey(i, k)));
   poiBusy = false; $('here').textContent = S.lang === 'en' ? 'REFRESH' : 'ACTUALISER';
 }
 function loadPOIs(lat, lng, force) {
-  const dLat = 1500 / 110540, dLng = 1500 / (111320 * Math.cos(lat * R));
+  const dLat = 900 / 110540, dLng = 900 / (111320 * Math.cos(lat * R));
   loadArea(lat - dLat, lng - dLng, lat + dLat, lng + dLng, force);
 }
 function loadView(force) {
   if (!fmap) return;
-  if (fmap.getZoom() < 13) { $('zoomHint').style.display = 'block'; return; }
+  if (fmap.getZoom() < 13.5) { $('zoomHint').style.display = 'block'; return; }
   $('zoomHint').style.display = 'none';
   const b = fmap.getBounds();
   if (!loadArea(b.getSouth(), b.getWest(), b.getNorth(), b.getEast(), force)) $('zoomHint').style.display = 'block';
