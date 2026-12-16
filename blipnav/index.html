@@ -194,7 +194,10 @@ body.stream #streamExit{display:flex}
   <div class="pn" style="display:flex;flex-direction:column;gap:10px">
     <b>Voix</b><div class="seg" id="segLang"></div>
     <b>Guide</b><div class="seg" id="segGuide"></div>
+    <b>Voix de <span id="vgName">Maya</span></b>
+    <select id="voiceSel" style="min-height:46px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;padding:0 10px;font-size:16px"></select>
     <button class="btn ghost" id="testVoice" style="min-height:44px">TESTER LA VOIX</button>
+    <div class="muted">Pour une voix bien plus naturelle : Réglages de l'iPhone > Accessibilité > Contenu énoncé > Voix > Français, puis télécharge une voix « Premium » ou « Améliorée ». Elle apparaîtra ici en tête de liste (★★★).</div>
     <div class="muted">Pas de son ? Désactive le mode silencieux (bouton sur le côté de l'iPhone) et monte le volume.</div>
     <b>Alertes zones de contrôle</b><div class="seg" id="segZone"></div>
     <div class="muted">En France, seules des « zones de contrôle » approximatives sont annoncées. Coupe les alertes dans les pays où elles sont interdites.</div>
@@ -377,28 +380,53 @@ let caps = store.get('bn.caps', []);
 let lastGeo = null, geoBusy = false;
 
 // ================= Voix =================
+// Répliques : plusieurs variantes par situation, tirées au hasard pour que ce soit vivant.
+// Maya : voix douce et charmeuse, joueuse. Kenzo : posé, street.
 const LINES = {
-  hello: { maya: ["Coucou, c'est Maya ! Accroche-toi, on y va.", "Hey, it's Maya! Buckle up, let's go."], kenzo: ["C'est Kenzo. Je te guide, toi tu conduis.", 'Kenzo here. I guide, you drive.'] },
-  start: { maya: ['Direction {n} ! {m} minutes de route, mets la musique.', 'Off to {n}! {m} minutes, turn the music up.'], kenzo: ['Cap sur {n}. Compte {m} minutes. On lâche rien.', 'Heading to {n}. About {m} minutes. Stay sharp.'] },
-  inD: { maya: ['Prépare-toi, dans {d} : {i}', 'Get ready, in {d}: {i}'], kenzo: ['Dans {d}, {i}', 'In {d}, {i}'] },
-  now: { maya: ["C'est là ! {i}", 'Right here! {i}'], kenzo: ['Maintenant. {i}', 'Now. {i}'] },
-  arrived: { maya: ['Et voilà, arrivé ! Trop fort.', "And we're there! Smooth."], kenzo: ['On y est. Bien joué.', "We're here. Nice driving."] },
-  zone: { maya: ['Attention, zone de contrôle ! On reste sage.', 'Heads up, speed check zone! Play it cool.'], kenzo: ['Zone de contrôle. Lève le pied.', 'Speed check zone. Ease off.'] },
-  fast: { maya: ["Hé, on ralentit ! C'est {l} ici.", "Hey, slow down! It's {l} here."], kenzo: ["Doucement. C'est limité à {l}.", 'Easy. Limit is {l}.'] },
-  mon: { maya: ["Oh, {n} juste là ! Une photo et c'est des points.", 'Ooh, {n} right there! Snap it for points.'], kenzo: ['Monument repéré : {n}. Sors le téléphone.', 'Landmark spotted: {n}. Grab your phone.'] },
-  pts: { maya: ['Plus {p} points ! Collection qui grandit.', 'Plus {p} points! Collection growing.'], kenzo: ['Plus {p} points. Propre.', 'Plus {p} points. Clean.'] }
+  hello: { maya: [["Hey… c'est Maya. Installe-toi bien, je m'occupe de tout.", "Coucou toi. Ce soir, c'est moi qui te guide.", "Mmh, te revoilà. On part se balader ?"],
+                  ["Hey… it's Maya. Get comfy, I'll take care of everything.", "Hi you. Tonight, I'm the one guiding you.", "Mmh, you're back. Shall we go for a ride?"]],
+           kenzo: [["C'est Kenzo. Je te guide, toi tu conduis."], ["Kenzo here. I guide, you drive."]] },
+  start: { maya: [["Direction {n}. {m} minutes, rien que toi et moi.", "On file vers {n}… {m} minutes, laisse-toi porter.", "{n} ? Bon choix. {m} minutes, et je ne te lâche pas."],
+                  ["Heading to {n}. {m} minutes, just you and me.", "Off to {n}… {m} minutes, just let me lead.", "{n}? Good choice. {m} minutes, and I'm not letting go."]],
+           kenzo: [["Cap sur {n}. Compte {m} minutes. On lâche rien."], ["Heading to {n}. About {m} minutes. Stay sharp."]] },
+  inD: { maya: [["Dans {d}… {i}", "Doucement… dans {d}, {i}", "Écoute-moi bien : dans {d}, {i}"], ["In {d}… {i}", "Easy now… in {d}, {i}", "Listen to me: in {d}, {i}"]],
+         kenzo: [["Dans {d}, {i}"], ["In {d}, {i}"]] },
+  now: { maya: [["Maintenant… {i}", "C'est ici, mon cœur. {i}", "Là. {i}"], ["Now… {i}", "Right here, darling. {i}", "There. {i}"]],
+         kenzo: [["Maintenant. {i}"], ["Now. {i}"]] },
+  arrived: { maya: [["On est arrivés… dommage, j'aimais bien rouler avec toi.", "Terminus. Tu conduis plutôt bien, tu sais.", "Arrivé. Reviens vite me voir."],
+                     ["We're here… shame, I was enjoying the ride.", "Last stop. You drive pretty well, you know.", "Arrived. Come back soon."]],
+             kenzo: [["On y est. Bien joué."], ["We're here. Nice driving."]] },
+  zone: { maya: [["Zone de contrôle… sois sage pour moi.", "Attention, on nous regarde. Lève le pied, doucement."], ["Speed check zone… be good for me.", "Careful, they're watching. Ease off, gently."]],
+          kenzo: [["Zone de contrôle. Lève le pied."], ["Speed check zone. Ease off."]] },
+  fast: { maya: [["Hé… pas si vite. C'est {l} ici, prends ton temps avec moi.", "Tout doux. Limité à {l}. Je préfère quand tu restes prudent."], ["Hey… not so fast. It's {l} here, take your time with me.", "Easy. The limit is {l}. I like it when you're careful."]],
+          kenzo: [["Doucement. C'est limité à {l}."], ["Easy. Limit is {l}."]] },
+  mon: { maya: [["Oh… {n}, juste là. Tu me prends une jolie photo ?", "Regarde à côté de toi : {n}. Une photo, et je t'offre des points."], ["Oh… {n}, right there. Take a pretty picture for me?", "Look next to you: {n}. One photo, and the points are yours."]],
+         kenzo: [["Monument repéré : {n}. Sors le téléphone."], ["Landmark spotted: {n}. Grab your phone."]] },
+  pts: { maya: [["Plus {p} points… j'adore ta collection.", "{p} points de plus. Tu me fais craquer."], ["Plus {p} points… I love your collection.", "{p} more points. You're making me blush."]],
+         kenzo: [["Plus {p} points. Propre."], ["Plus {p} points. Clean."]] }
 };
-function line(key, vars = {}) { const t = LINES[key][S.guide][S.lang === 'en' ? 1 : 0]; return t.replace(/\{(\w)\}/g, (_, k) => vars[k] ?? ''); }
+function line(key, vars = {}) { const opts = LINES[key][S.guide][S.lang === 'en' ? 1 : 0], t = opts[Math.floor(Math.random() * opts.length)]; return t.replace(/\{(\w)\}/g, (_, k) => vars[k] ?? ''); }
 let voices = [];
 const loadVoices = () => voices = speechSynthesis?.getVoices?.() || [];
 if ('speechSynthesis' in window) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
+const nmV = v => v.name.normalize('NFD').replace(/[̀-ͯ]/g, '');
+const FEM = /amelie|audrey|marie|aurelie|celine|virginie|chantal|julie|lea|samantha|karen|moira|tessa|ava|zoe|allison|susan|victoria|female|femme/i;
+const MALE = /thomas|daniel|alex|fred|nicolas|jacques|aaron|arthur|evan|tom|oliver|reed|male|homme/i;
+const quality = v => /premium/i.test(v.name) ? 3 : /enhanced|amelior|siri|neural|natural/i.test(nmV(v)) ? 2 : v.localService === false ? 1 : 0;
+function voicesFor(lang) { return voices.filter(v => v.lang.toLowerCase().startsWith(lang)); }
+function pickVoice(guide, lang) {
+  const chosen = (S.voiceName || {})[guide + ':' + lang];
+  const cands = voicesFor(lang);
+  if (chosen) { const v = cands.find(v => v.name === chosen); if (v) return v; }
+  const want = guide === 'kenzo' ? MALE : FEM, avoid = guide === 'kenzo' ? /female|femme/i : MALE;
+  const score = v => (want.test(nmV(v)) && !avoid.test(nmV(v)) ? 10 : 0) + quality(v) * 3 + (v.lang.toLowerCase() === (lang === 'en' ? 'en-us' : 'fr-fr') ? 1 : 0);
+  return cands.slice().sort((a, b) => score(b) - score(a))[0] || null;
+}
 function say(text) {
   if (S.lang === 'off' || !('speechSynthesis' in window) || !text) return;
   const lang = S.lang === 'en' ? 'en' : 'fr';
   const cands = voices.filter(v => v.lang.toLowerCase().startsWith(lang));
-  const nm = v => v.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  const fem = /amelie|audrey|marie|aurelie|celine|virginie|samantha|karen|moira|tessa|female|femme/i, male = /thomas|daniel|alex|fred|nicolas|jacques|aaron|arthur|male|homme/i;
-  const v = (S.guide === 'kenzo' ? cands.find(v => male.test(nm(v)) && !/female/i.test(nm(v))) : cands.find(v => fem.test(nm(v)))) || cands.find(v => v.default) || cands[0];
+  const v = pickVoice(S.guide, lang);
   if (!say.primed) { try { speechSynthesis.cancel(); } catch {} say.primed = true; }
   if (speechSynthesis.speaking && text.length > 60) speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
@@ -406,7 +434,8 @@ function say(text) {
   u.onerror = e => { if (say.debug) toast('Voix bloquée : ' + (e.error || 'inconnue')); };
   u.onstart = () => { if (say.debug) toast('La voix parle…'); };
   if (v) u.voice = v; u.lang = v?.lang || (lang === 'en' ? 'en-US' : 'fr-FR');
-  u.pitch = S.guide === 'kenzo' ? .85 : 1.15; u.rate = S.guide === 'kenzo' ? .98 : 1.05;
+  // voix plus naturelle : pas de pitch extrême, débit un peu plus posé
+  u.pitch = S.guide === 'kenzo' ? .92 : 1.02; u.rate = S.guide === 'kenzo' ? .96 : .9;
   speechSynthesis.speak(u);
 }
 
@@ -979,9 +1008,18 @@ function renderSet() {
   seg('segZone', [['on', 'Activées'], ['off', 'Coupées']], S.zones ? 'on' : 'off', v => { S.zones = v === 'on'; });
   seg('segAuto', [['on', 'Activé'], ['off', 'Coupé']], S.autoNight ? 'on' : 'off', v => { S.autoNight = v === 'on'; paintTheme(); });
   seg('segStream', [['off', 'Coupé'], ['theme', 'Thème'], ['green', 'Fond vert']], S.stream || 'off', v => { S.stream = v === 'off' ? false : v; applyStream(); if (S.stream) $('ovSet').classList.remove('on'); });
-  renderFavs();
+  renderFavs(); renderVoiceSel();
   $('themes').innerHTML = Object.entries(THEMES).map(([id, t]) => `<button class="theme${id === S.theme ? ' sel' : ''}" data-t="${id}"><div class="swatch" style="background:${t.sky}"></div><div style="font-weight:800;font-size:14px">${t.name}</div><div class="muted">${id === S.theme ? 'Activé' : 'Gratuit pendant la bêta'}</div></button>`).join('');
   $('themes').querySelectorAll('[data-t]').forEach(b => b.onclick = () => { applyTheme(b.dataset.t); renderSet(); });
+}
+function renderVoiceSel() {
+  loadVoices();
+  const lang = S.lang === 'en' ? 'en' : 'fr', key = S.guide + ':' + lang, cur = pickVoice(S.guide, lang);
+  $('vgName').textContent = S.guide === 'kenzo' ? 'Kenzo' : 'Maya';
+  const list = voicesFor(lang).sort((a, b) => quality(b) - quality(a) || a.name.localeCompare(b.name));
+  const tag = v => quality(v) >= 3 ? ' ★★★' : quality(v) === 2 ? ' ★★' : '';
+  $('voiceSel').innerHTML = `<option value="">Automatique${cur ? ' (' + esc(cur.name) + ')' : ''}</option>` + list.map(v => `<option value="${esc(v.name)}"${(S.voiceName || {})[key] === v.name ? ' selected' : ''}>${esc(v.name)}${tag(v)} · ${esc(v.lang)}</option>`).join('');
+  $('voiceSel').onchange = () => { S.voiceName = S.voiceName || {}; if ($('voiceSel').value) S.voiceName[key] = $('voiceSel').value; else delete S.voiceName[key]; saveS(); say(line('hello')); };
 }
 function toggle3D() {
   S.view3d = !is3D(); saveS();
