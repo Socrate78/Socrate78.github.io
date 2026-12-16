@@ -66,7 +66,7 @@ button,input{font:inherit;color:inherit}
 .chip.off{opacity:.45}
 .res{max-height:260px;overflow-y:auto}
 .res button{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid rgba(255,255,255,.1);padding:10px 2px}
-.overlay{position:fixed;inset:0;z-index:900;background:rgba(10,6,20,.9);display:none;align-items:center;justify-content:center;padding:20px;overflow-y:auto}
+.overlay{position:fixed;inset:0;z-index:900;background:rgba(10,6,20,.97);display:none;align-items:center;justify-content:center;padding:20px;overflow-y:auto}
 .overlay.on{display:flex}
 .sheet{width:100%;max-width:440px;display:flex;flex-direction:column;gap:12px;max-height:100%}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
@@ -157,6 +157,7 @@ body.stream #streamExit{display:flex}
     <div class="row" id="fbtns">
       <button class="btn ghost" id="here" style="color:#fff">ACTUALISER</button>
       <button class="btn acc" id="meBtn">MOI</button>
+      <button class="btn ghost" id="carBtn" style="flex:none;width:56px;color:#fff" aria-label="Ma voiture"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17h14v-5l-2-5H7l-2 5zM7 17v2M17 17v2"/><circle cx="8" cy="14" r="1"/><circle cx="16" cy="14" r="1"/></svg></button>
       <button class="btn warm" id="favBtn" style="display:none;flex:none;width:56px" aria-label="Enregistrer en favori">★</button>
       <button class="btn" id="goBtn" style="display:none">GO</button>
     </div>
@@ -175,6 +176,7 @@ body.stream #streamExit{display:flex}
       <div><div class="d" id="pfMon" style="font-size:20px">0</div><div class="muted">monuments</div></div>
     </div>
   </div>
+  <div class="pn" id="daily"></div>
   <div class="row"><button class="btn" id="shareTrip">PARTAGER MON TRAJET</button></div>
   <b>Badges</b>
   <div id="badges" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px"></div>
@@ -222,6 +224,14 @@ body.stream #streamExit{display:flex}
   <input id="favName" maxlength="24" placeholder="Nom (ex. : Chez Yanis)" style="min-height:46px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);padding:10px 12px;font-size:16px;color:#fff">
   <button class="btn" id="favSave">ENREGISTRER</button>
   <button class="btn ghost" data-close="ovFav">ANNULER</button>
+</div></div>
+<div class="overlay" id="ovCar"><div class="sheet pn">
+  <div class="d" style="font-size:20px">Ma voiture</div>
+  <div class="muted" id="carInfo"></div>
+  <button class="btn" id="carGo">Y ALLER</button>
+  <button class="btn warm" id="carPark">JE ME GARE ICI</button>
+  <button class="btn ghost" id="carForget" style="color:#FF8A8A">OUBLIER</button>
+  <button class="btn ghost" data-close="ovCar">FERMER</button>
 </div></div>
 <button class="icon-btn" id="streamExit" aria-label="Quitter le mode stream"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <input type="file" id="photoIn" accept="image/*" capture="environment" hidden>
@@ -769,7 +779,7 @@ $('photoIn').onchange = e => {
   img.src = URL.createObjectURL(f);
 };
 $('openBook').onclick = () => {
-  renderProfile();
+  renderProfile(); renderDaily();
   $('bookPts').textContent = points(); $('bookSub').textContent = `POINTS · ${caps.length} MONUMENT${caps.length > 1 ? 'S' : ''}`;
   $('bookGrid').innerHTML = caps.length ? caps.map(c => `<div><div style="height:120px;border-radius:14px;background:#2a1f3d center/cover;${c.img ? `background-image:url(${c.img})` : ''}"></div><div style="font-weight:800;font-size:13px;margin-top:6px">${esc(c.name)}</div>${c.quip ? `<div class="muted" style="font-style:italic">${esc(c.quip)}</div>` : ''}<div class="muted">${new Date(c.date).toLocaleDateString('fr-FR')} · <span style="color:var(--warm)">+${c.pts}</span></div></div>`).join('')
     : `<div class="pn" style="grid-column:1/-1;text-align:center">Aucun monument pour l'instant. Ils apparaissent en orange sur la carte.</div>`;
@@ -787,7 +797,7 @@ function openFull() {
     let mvT = null; fmap.on('moveend', () => { clearTimeout(mvT); mvT = setTimeout(() => { drawPOIs(); loadView(false); }, 400); });
   }
   setTimeout(() => { fmap.resize(); if (pos) fmap.jumpTo({ center: [pos.longitude, pos.latitude] }); }, 30);
-  renderChips(); drawPOIs(); drawRoute(); drawMeFull();
+  renderChips(); drawPOIs(); drawRoute(); drawMeFull(); drawCar();
 }
 function drawMeFull() {
   if (!fmap || !pos) return;
@@ -867,13 +877,13 @@ $('q').setAttribute('autocomplete', 'off'); $('q').setAttribute('autocorrect', '
 // ================= Profil : XP, niveaux, badges =================
 const PRO = store.get('bn.profile', { name: '', km: 0, trips: 0, night: false, early: false, cells: [], friends: [] });
 const savePro = () => store.set('bn.profile', PRO);
-const xp = () => Math.round(PRO.km * 10) + points();
+const xp = () => Math.round(PRO.km * 10) + points() + (PRO.bonus || 0);
 const lvlOf = x => Math.floor(Math.sqrt(x / 50)) + 1;
 const xpFor = l => 50 * (l - 1) ** 2;
 const BADGES = [
   ['1er', 'Premier monument', () => caps.length >= 1], ['x10', 'Collectionneur', () => caps.length >= 10], ['x50', 'Archéologue', () => caps.length >= 50],
   ['42', 'Marathon (42 km)', () => PRO.km >= 42], ['100', 'Globe-trotteur', () => PRO.km >= 100], ['1K', 'Légende de la route', () => PRO.km >= 1000],
-  ['NUIT', 'Noctambule', () => PRO.night], ['5H', 'Lève-tôt', () => PRO.early], ['MAP', 'Explorateur (50 zones)', () => (PRO.cells || []).length >= 50]
+  ['NUIT', 'Noctambule', () => PRO.night], ['5H', 'Lève-tôt', () => PRO.early], ['MAP', 'Explorateur (50 zones)', () => (PRO.cells || []).length >= 50], ['DÉFI', 'Défi du jour réussi', () => (PRO.bonus || 0) >= 150]
 ];
 function refreshLevel() { const l = lvlOf(xp()); $('lvlChip').textContent = 'NIV ' + l; return l; }
 let lastFix = null, trip = { start: Date.now(), km: 0, track: [], mons: 0 };
@@ -933,6 +943,46 @@ function importFriend() {
   } catch { toast('Lien de score invalide.'); }
 }
 window.addEventListener('hashchange', importFriend);
+
+// ================= Défi du jour =================
+const DAILY = [['cafe', 'Passe devant un café'], ['gym', 'Passe devant une salle de sport'], ['clothes', 'Trouve une boutique de fringues'], ['monument', 'Approche-toi d\'un monument'],
+  ['food', 'Repère un resto'], ['market', 'Passe devant un supermarché'], ['bar', 'Trouve un bar'], ['fuel', 'Passe à une station-service'], ['barber', 'Repère un coiffeur']];
+const today = () => new Date().toISOString().slice(0, 10);
+function daily() {
+  if (!PRO.daily || PRO.daily.date !== today()) {
+    let h = 0; for (const c of today()) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    PRO.daily = { date: today(), i: h % DAILY.length, done: false }; savePro();
+  }
+  return PRO.daily;
+}
+function checkDaily() {
+  const d = daily(); if (d.done || !pos) return;
+  const cat = DAILY[d.i][0];
+  if (pois.some(p => p.cat === cat && dist(pos.latitude, pos.longitude, p.lat, p.lng) < 60)) {
+    d.done = true; PRO.bonus = (PRO.bonus || 0) + 150; savePro(); refreshLevel();
+    toast('DÉFI DU JOUR RÉUSSI ! +150 XP'); navigator.vibrate?.([100, 50, 100, 50, 200]);
+    say(S.guide === 'maya' ? (S.lang === 'en' ? 'Daily challenge done… I knew you could.' : 'Défi du jour réussi… je savais que tu y arriverais.') : (S.lang === 'en' ? 'Daily challenge done. Clean.' : 'Défi du jour validé. Propre.'));
+  }
+}
+function renderDaily() {
+  const d = daily(), [cat, txt] = DAILY[d.i];
+  $('daily').innerHTML = `<div class="row">${blipHTML(cat, 40)}<div style="flex:1"><div style="font-size:11px;font-weight:800;color:var(--warm)">DÉFI DU JOUR · +150 XP</div><div style="font-weight:700">${txt}</div></div><div class="d" style="font-size:14px;color:${d.done ? '#3DDC84' : 'rgba(255,255,255,.6)'}">${d.done ? 'RÉUSSI' : 'EN COURS'}</div></div>`;
+}
+
+// ================= Où est ma voiture ? =================
+$('carBtn').onclick = () => {
+  const c = S.car;
+  $('carInfo').textContent = c ? `Garée le ${new Date(c.t).toLocaleDateString('fr-FR')} à ${new Date(c.t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}${pos ? ' · à ' + fmtD(dist(pos.latitude, pos.longitude, c.lat, c.lng)) : ''}` : "Aucune position enregistrée. Gare-toi, puis appuie sur « Je me gare ici ».";
+  $('carGo').style.display = $('carForget').style.display = c ? '' : 'none';
+  $('ovCar').classList.add('on');
+};
+$('carPark').onclick = () => { if (!pos) return toast('Position introuvable pour le moment.'); S.car = { lat: pos.latitude, lng: pos.longitude, t: Date.now() }; saveS(); $('ovCar').classList.remove('on'); toast('Voiture enregistrée ici.'); drawCar(); };
+$('carGo').onclick = () => { $('ovCar').classList.remove('on'); setDest({ name: 'Ma voiture', lat: S.car.lat, lng: S.car.lng }); };
+$('carForget').onclick = () => { S.car = null; saveS(); $('ovCar').classList.remove('on'); drawCar(); };
+function drawCar() {
+  if (!fmap) return; marks.car?.remove(); marks.car = null;
+  if (S.car) marks.car = htmlMarker('<div style="width:34px;height:34px;border-radius:10px;background:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.5)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17h14v-5l-2-5H7l-2 5zM7 17v2M17 17v2"/></svg></div>', [S.car.lng, S.car.lat]).addTo(fmap);
+}
 
 // ================= Image du trajet à partager =================
 $('shareTrip').onclick = async () => {
@@ -1058,7 +1108,7 @@ function onPos(p) {
   if (near) { $('zoneD').textContent = '~' + fmtD(Math.max(100, Math.ceil(near.d / 100) * 100)); if (!alerted.has(near.id)) { alerted.add(near.id); say(line('zone')); navigator.vibrate?.(300); } }
   // itinéraire
   if (route) { if (offRoute() && Date.now() - lastRoute > 8000) calcRoute(); else if (Date.now() - lastRoute > 60000) calcRoute(); }
-  updateNav(); checkMonument(); drawMeFull(); trackMove();
+  updateNav(); checkMonument(); drawMeFull(); trackMove(); checkDaily();
 }
 let lastKmh = 0;
 function radarCam(kmh = lastKmh) {
