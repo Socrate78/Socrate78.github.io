@@ -432,6 +432,7 @@ const htmlMarker = (html, ll, anchor = 'center') => { const el = document.create
 const currentTheme = () => S.theme;
 const is3D = () => S.view3d !== false;
 const rmap = newMap('rmap', { interactive: false, attribution: false, zoom: 16, pitch: is3D() ? 55 : 0 });
+rmap.on('idle', () => harvest(rmap));
 let fmap = null;
 const marks = { r: [], f: [], rdest: null, fdest: null, fme: null };
 
@@ -507,7 +508,7 @@ async function fetchPOIs(s, w, n, e, cells) {
       const t = el.tags || {}, c = CATS.find(c => c[3](t)); if (!c) continue;
       const la = el.lat ?? el.center?.lat, lo = el.lon ?? el.center?.lon; if (la == null) continue;
       per[c[0]] = (per[c[0]] || 0) + 1; if (per[c[0]] > cap && c[0] !== 'monument') continue;
-      poiById.set(el.type + el.id, { id: el.type + el.id, cat: c[0], name: t.name || t.brand || NONAME[c[0]] || c[1], lat: la, lng: lo });
+      addPoi({ id: el.type + el.id, cat: c[0], name: t.name || t.brand || NONAME[c[0]] || c[1], lat: la, lng: lo });
     }
     cells.forEach(([i, k]) => cellsDone.add(cellKey(i, k)));
     pois = [...poiById.values()];
@@ -515,6 +516,30 @@ async function fetchPOIs(s, w, n, e, cells) {
   } catch { if (Date.now() - (fetchPOIs.t || 0) > 60000) { fetchPOIs.t = Date.now(); toast(S.lang === 'en' ? 'Places server busy, retrying soon.' : 'Serveur des lieux occupé, nouvel essai dans un instant.'); } setTimeout(() => { loadView(false); if (pos) loadPOIs(pos.latitude, pos.longitude); }, 8000); }
   cells.forEach(([i, k]) => cellsLoading.delete(cellKey(i, k)));
   poiBusy = false; $('here').textContent = S.lang === 'en' ? 'REFRESH' : 'ACTUALISER';
+}
+const seenKey = new Map();
+function addPoi(p) {
+  const k = p.cat + ':' + p.lat.toFixed(4) + ':' + p.lng.toFixed(4);
+  if (poiById.has(p.id) || seenKey.has(k)) return false;
+  seenKey.set(k, p.id); poiById.set(p.id, p); return true;
+}
+// Icônes tirées directement des tuiles de la carte (disponibles partout, sans serveur à part)
+const SUB = { restaurant: 'food', fast_food: 'food', food_court: 'food', cafe: 'cafe', bar: 'bar', pub: 'bar', biergarten: 'bar', fuel: 'fuel', car_wash: 'wash', bank: 'bank',
+  pharmacy: 'pharmacy', chemist: 'pharmacy', hospital: 'hospital', police: 'police', hotel: 'hotel', motel: 'hotel', clothes: 'clothes', fashion: 'clothes', boutique: 'clothes', shoes: 'clothes',
+  hairdresser: 'barber', barber: 'barber', supermarket: 'market', convenience: 'market', car_repair: 'garage', fitness_centre: 'gym', sports_centre: 'gym',
+  monument: 'monument', castle: 'monument', memorial: 'monument', ruins: 'monument', city_gate: 'monument', fort: 'monument', archaeological_site: 'monument', beach: 'beach', beach_resort: 'beach' };
+let harvestT = null;
+function harvest(m) {
+  if (!m || !m._ready) return;
+  let feats; try { feats = m.querySourceFeatures('omt', { sourceLayer: 'poi' }); } catch { return; }
+  let added = 0;
+  for (const f of feats) {
+    const pr = f.properties || {}, cat = SUB[pr.subclass] || SUB[pr.class];
+    if (!cat || f.geometry?.type !== 'Point') continue;
+    const [lng, lat] = f.geometry.coordinates;
+    if (addPoi({ id: 't' + (f.id ?? '') + ':' + lat.toFixed(5) + ':' + lng.toFixed(5), cat, name: pr.name || pr['name:latin'] || NONAME[cat], lat, lng })) added++;
+  }
+  if (added) { pois = [...poiById.values()]; clearTimeout(harvestT); harvestT = setTimeout(() => { drawPOIs(); if (pos) checkMonument(); }, 150); }
 }
 function loadPOIs(lat, lng, force) {
   const dLat = 900 / 110540, dLng = 900 / (111320 * Math.cos(lat * R));
@@ -665,6 +690,7 @@ function openFull() {
     const c = pos ? [pos.longitude, pos.latitude] : rmap.getCenter().toArray();
     fmap = newMap('fmap', { center: c, zoom: 15.5, pitch: is3D() ? 50 : 0 });
     fmap.on('click', () => { $('card').style.display = 'none'; $('results').style.display = 'none'; });
+    fmap.on('idle', () => harvest(fmap));
     let mvT = null; fmap.on('moveend', () => { clearTimeout(mvT); mvT = setTimeout(() => { drawPOIs(); loadView(false); }, 400); });
   }
   setTimeout(() => { fmap.resize(); if (pos) fmap.jumpTo({ center: [pos.longitude, pos.latitude] }); }, 30);
