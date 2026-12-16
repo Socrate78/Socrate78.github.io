@@ -389,6 +389,15 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
   <div class="row" style="width:100%"><button class="btn ghost" id="gcMic" style="color:#fff">MICRO</button><button class="btn ghost" id="gcCam" style="color:#fff">CAMÉRA</button><button class="btn" id="gcHang" style="background:#FF3B30;color:#fff">QUITTER</button></div>
   <div class="muted">Appel de groupe chiffré, jusqu'à 6 personnes. Sur certains réseaux 4G/5G, la connexion peut échouer : essaie en Wi-Fi.</div>
 </div></div>
+<div class="overlay" id="ovReview"><div class="sheet pn">
+  <div class="d" style="font-size:20px">Ton avis</div>
+  <div class="muted" id="rvPlace"></div>
+  <div class="row" id="rvStars" style="justify-content:center;gap:6px"></div>
+  <textarea id="rvText" maxlength="140" rows="3" placeholder="En quelques mots (140 caractères max)" style="border-radius:12px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);padding:10px 12px;font-size:16px;color:#fff"></textarea>
+  <div class="muted">Ton avis est public, avec ton pseudo. Reste respectueux : pas d'insultes ni d'infos perso.</div>
+  <button class="btn" id="rvSend">PUBLIER</button>
+  <button class="btn ghost" data-close="ovReview">ANNULER</button>
+</div></div>
 <div class="overlay" id="ovCar"><div class="sheet pn">
   <div class="d" style="font-size:20px">Ma voiture</div>
   <div class="muted" id="carInfo"></div>
@@ -1010,8 +1019,10 @@ function showCard(p) {
   const canCap = p.cat === 'monument' && !captured(p) && pos && dist(pos.latitude, pos.longitude, p.lat, p.lng) <= 150;
   $('card').innerHTML = `<div class="row">${blipHTML(p.cat, 40, captured(p))}<div style="flex:1;min-width:0"><div style="font-weight:800;font-size:16px">${esc(p.name)}</div><div class="muted">${SING[p.cat]}${d ? ' · ' + d : ''}</div></div></div>
     <div style="font-size:14px;font-style:italic;margin-top:8px;color:rgba(255,255,255,.9)">${esc(quip(p))}</div>
+    <div id="rvBox" style="margin-top:8px"></div>
     <div class="row" style="margin-top:10px"><button class="btn" id="cRoute">ITINÉRAIRE</button>${p.cat === 'monument' ? `<button class="btn warm" id="cCap" ${canCap ? '' : 'disabled'}>${captured(p) ? 'DÉJÀ PRIS' : canCap ? '+100 PTS' : 'APPROCHE-TOI'}</button>` : ''}</div>`;
   $('card').style.display = 'block';
+  openReviews(p);
   $('cRoute').onclick = () => setDest({ name: p.name, lat: p.lat, lng: p.lng });
   const cc = $('cCap'); if (cc) cc.onclick = () => { capTarget = p; $('photoIn').click(); };
 }
@@ -1264,6 +1275,7 @@ function liveTick() {
   if (vis) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) cells.push('w/' + (ci + a) + '_' + (cj + b));
   if (typeof chatTopics === 'function') cells.push(...chatTopics());
   if (typeof roadTopics === 'function') cells.push(...roadTopics());
+  if (typeof reviewTopics === 'function') cells.push(...reviewTopics());
   const key = cells.join(',');
   if (key !== liveCells) { liveCells = key; Live.setSubs(cells); if (!vis) clearOthers(); }
   const now = Date.now(), moved = !lastPubLL || dist(lastPubLL[0], lastPubLL[1], pos.latitude, pos.longitude) > 8;
@@ -1922,6 +1934,51 @@ function playerActions(id, b, d) {
   $('plActions').innerHTML = A.map((a, i) => `<button class="btn ${a[1]}" data-pa="${i}" ${a[3] ? 'disabled' : ''}>${esc(a[0])}</button>`).join('');
   $('plActions').querySelectorAll('[data-pa]').forEach(btn => btn.onclick = A[+btn.dataset.pa][2]);
 }
+
+// ================= Avis des joueurs + lien vers les avis Google =================
+const rvKey = p => (p.name || 'lieu').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 30) + '_' + p.lat.toFixed(3) + '_' + p.lng.toFixed(3);
+const reviews = new Map();   // key -> Map(userId -> { by, s, txt, t })
+let rvOpen = null, rvPlace = null, rvStarsVal = 0, hiddenRv = store.get('bn.hiddenRv', []);
+function reviewTopics() { return rvOpen ? ['rv/' + rvOpen + '/+'] : []; }
+const BAD = /\b(con+a?s*e?|connard|connasse|pute|salope|encul|fdp|ntm|nique|batard|pd|merde)\b/i;
+function stars(n, sz = 14) { return [1, 2, 3, 4, 5].map(i => `<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.8 5.8 6.2.9-4.5 4.4 1.1 6.3L12 17.5 6.4 20.4l1.1-6.3L3 9.7l6.2-.9z" fill="${i <= Math.round(n) ? '#FFC46B' : 'rgba(255,255,255,.2)'}"/></svg>`).join(''); }
+function openReviews(p) { rvPlace = p; rvOpen = rvKey(p); liveTick(); renderReviews(); }
+function renderReviews() {
+  if (!rvPlace || !$('rvBox')) return;
+  const all = [...(reviews.get(rvOpen) || new Map()).entries()].filter(([u, r]) => !hiddenRv.includes(u) && !isBlocked(u)).map(([u, r]) => ({ u, ...r })).sort((a, b) => b.t - a.t);
+  const avg = all.length ? all.reduce((a, r) => a + r.s, 0) / all.length : 0;
+  const gUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(rvPlace.name + ' ' + rvPlace.lat.toFixed(5) + ',' + rvPlace.lng.toFixed(5))}`;
+  $('rvBox').innerHTML = `<div class="row" style="gap:6px">${all.length ? `${stars(avg)}<b>${avg.toFixed(1).replace('.', ',')}</b><span class="muted">· ${all.length} avis de joueurs</span>` : '<span class="muted">Pas encore d\'avis de joueurs.</span>'}</div>
+    ${all.slice(0, 3).map(r => `<div style="margin-top:6px;font-size:13px"><span>${stars(r.s, 11)}</span> <b>${esc(r.by)}</b> : ${esc(r.txt)} <button data-hrv="${esc(r.u)}" style="background:none;border:0;color:rgba(255,255,255,.5);font-size:11px;padding:0 4px">masquer</button></div>`).join('')}
+    <div class="row" style="margin-top:8px"><button class="btn ghost" id="rvGive" style="min-height:40px;color:#fff">DONNER MON AVIS</button><a class="btn ghost" href="${gUrl}" target="_blank" rel="noopener" style="min-height:40px;color:#fff;text-decoration:none">AVIS GOOGLE</a></div>`;
+  $('rvGive').onclick = () => {
+    if (!PRO.name) return toast("Choisis d'abord un pseudo dans l'écran PTS.");
+    const mine = reviews.get(rvOpen)?.get(Live.id); rvStarsVal = mine?.s || 0;
+    $('rvPlace').textContent = rvPlace.name; $('rvText').value = mine?.txt || ''; drawStars(); $('ovReview').classList.add('on');
+  };
+  $('rvBox').querySelectorAll('[data-hrv]').forEach(b => b.onclick = () => { hiddenRv.push(b.dataset.hrv); store.set('bn.hiddenRv', hiddenRv); renderReviews(); });
+}
+function drawStars() {
+  $('rvStars').innerHTML = [1, 2, 3, 4, 5].map(i => `<button data-st="${i}" aria-label="${i} étoile${i > 1 ? 's' : ''}" style="background:none;border:0;padding:2px">${stars(i <= rvStarsVal ? 5 : 0, 36).split('</svg>')[0]}</svg></button>`).join('');
+  $('rvStars').querySelectorAll('[data-st]').forEach(b => b.onclick = () => { rvStarsVal = +b.dataset.st; drawStars(); });
+}
+$('rvSend').onclick = () => {
+  const txt = $('rvText').value.trim().slice(0, 140);
+  if (!rvStarsVal) return toast('Choisis une note.');
+  if (BAD.test(txt)) return toast('Reste respectueux : reformule ton avis.');
+  const first = !reviews.get(rvOpen)?.get(Live.id);
+  Live.pub(`rv/${rvOpen}/${Live.id}`, { by: PRO.name, s: rvStarsVal, txt, t: Date.now() }, true);
+  if (first) { PRO.bonus = (PRO.bonus || 0) + 5; savePro(); refreshLevel(); }
+  $('ovReview').classList.remove('on'); toast(first ? 'Avis publié ! +5 XP' : 'Avis mis à jour.');
+};
+Live.on((topic, d) => {
+  if (!topic.startsWith('rv/')) return;
+  const [, key, uid] = topic.split('/'); if (!key || !uid) return;
+  if (!reviews.has(key)) reviews.set(key, new Map());
+  if (d.__deleted) reviews.get(key).delete(uid);
+  else if (+d.s >= 1 && +d.s <= 5) reviews.get(key).set(Live.clean(uid, 16), { by: Live.clean(d.by, 16), s: Math.round(+d.s), txt: Live.clean(d.txt, 140), t: +d.t || 0 });
+  if (key === rvOpen) renderReviews();
+});
 
 // ================= Image du trajet à partager =================
 $('shareTrip').onclick = async () => {
