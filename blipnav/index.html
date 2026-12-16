@@ -988,6 +988,8 @@ function drawMeFull() {
 $('openMap').onclick = () => openFull();
 $('closeMap').onclick = () => $('full').classList.remove('on');
 $('toRadar').onclick = () => $('full').classList.remove('on');
+new MutationObserver(() => { $('toRadar').style.display = $('card').style.display === 'block' || $('results').style.display === 'block' ? 'none' : ''; }).observe($('card'), { attributes: true, attributeFilter: ['style'] });
+new MutationObserver(() => { $('toRadar').style.display = $('card').style.display === 'block' || $('results').style.display === 'block' ? 'none' : ''; }).observe($('results'), { attributes: true, attributeFilter: ['style'] });
 $('goBtn').onclick = () => $('full').classList.remove('on');
 $('meBtn').onclick = () => pos && fmap.easeTo({ center: [pos.longitude, pos.latitude], zoom: 16 });
 $('here').onclick = () => loadView(true);
