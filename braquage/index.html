@@ -606,8 +606,13 @@ function setCrew(on) {
   else { Live.setSubs([]); for (const o of crew.values()) o.m?.remove(); crew.clear(); }
   renderCrew(); crewPub(true);
 }
+function inPrivate() {
+  const st = Voice.settings(); if (st.privacy === false || !pos) return false;
+  const z = [...(st.favs || []).filter(f => f.kind === 'home' || f.kind === 'work'), ...(st.pzones || [])];
+  return z.some(f => dist(pos.latitude, pos.longitude, f.lat, f.lng) < (st.pradius || 500));
+}
 function crewPub(force) {
-  if (!crewOn || !G || !pos) return;
+  if (!crewOn || !G || !pos || inPrivate()) return;
   const now = Date.now(); if (!Live.connected || (!force && now - crewLastPub < 3000)) return; crewLastPub = now;
   const [car, col] = myCarInfo();
   Live.pub(crewTopic, { id: Live.id, n: myName(), car, col, i: G.i, e: G.earned, done: G.over ? 1 : 0, lat: +pos.latitude.toFixed(5), lng: +pos.longitude.toFixed(5), t: now });

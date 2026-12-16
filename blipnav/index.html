@@ -100,6 +100,15 @@ body.stream #streamExit{display:flex}
 .pass{display:flex;gap:10px;overflow-x:auto;padding-bottom:6px}
 .pass>div{flex:none;width:92px;border-radius:14px;background:var(--panel);padding:8px;text-align:center;font-size:11px;font-weight:700}
 .pass>div.got{outline:2px solid var(--warm)}
+.other{pointer-events:auto!important;cursor:pointer}
+.bub{max-width:78%;padding:9px 12px;border-radius:16px;font-size:15px;line-height:1.35;word-wrap:break-word}
+.bub.me{align-self:flex-end;background:var(--route);color:var(--ink);border-bottom-right-radius:4px}
+.bub.them{align-self:flex-start;background:rgba(255,255,255,.12);border-bottom-left-radius:4px}
+.bub audio{width:210px;height:36px;display:block}
+.bub small{display:block;opacity:.6;font-size:10px;margin-top:3px}
+#msgs{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:6px 2px;min-height:200px}
+#chatBadge{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;border-radius:9px;background:#FF3B30;color:#fff;font:800 11px Inter;display:none;align-items:center;justify-content:center;padding:0 4px}
+.rec{background:#FF3B30!important;color:#fff!important;animation:pulse .7s infinite alternate}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -137,6 +146,7 @@ body.stream #streamExit{display:flex}
     <button class="v3d" id="r3d" style="right:-4px;bottom:-4px" aria-label="Basculer 3D ou 2D">3D</button>
     <div id="lvlChip">NIV 1</div>
     <div id="playersChip"></div>
+    <div id="privChip" style="position:absolute;left:-4px;top:-4px;z-index:700;height:34px;border-radius:12px;background:var(--panel);display:none;align-items:center;gap:6px;padding:0 10px;font:700 12px Inter,system-ui"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FFC46B" stroke-width="2.6" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Zone privée : invisible</div>
   </div></div>
   <div class="pn row" id="speedBox">
     <div><div class="big" id="spd">0</div><div style="font-size:11px;font-weight:800;color:var(--warm)">KM/H</div></div>
@@ -147,6 +157,7 @@ body.stream #streamExit{display:flex}
     <button class="btn" id="openMap">CARTE</button>
     <button class="btn warm" id="openBook"><span id="pts">0</span>&nbsp;PTS</button>
     <button class="btn acc" id="stopRoute" style="display:none">STOP</button>
+    <button class="icon-btn" id="openChats" aria-label="Messages" style="position:relative"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg><span id="chatBadge"></span></button>
     <button class="icon-btn" id="openSet" aria-label="Réglages"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg></button>
   </div>
 </div>
@@ -220,6 +231,13 @@ body.stream #streamExit{display:flex}
     <b>Thème de nuit automatique</b><div class="seg" id="segAuto"></div>
     <div class="muted">Néon de nuit entre 21 h et 6 h, ton thème le reste du temps.</div>
     <b>Être visible des autres joueurs</b><div class="seg" id="segVisible"></div>
+    <b>Demandes de chat</b><div class="seg" id="segChat"></div>
+    <div class="muted" id="blockedInfo"></div>
+    <b>Zones privées</b><div class="seg" id="segPrivacy"></div>
+    <div class="seg" id="segPRadius"></div>
+    <div class="muted">Autour de tes favoris Maison et Taf, et des zones que tu ajoutes, tu deviens invisible : ta position n'est envoyée à personne, et l'overlay de stream la masque.</div>
+    <button class="btn ghost" id="addPZone" style="min-height:44px">AJOUTER MA POSITION COMME ZONE PRIVÉE</button>
+    <div id="pzList" class="muted"></div>
     <div class="muted">Activé : ton pseudo, ta voiture, ton niveau et ta position sont visibles en direct par les joueurs proches (jusqu'à ~10 km), seulement quand l'appli est ouverte. Tu vois les autres joueurs seulement si tu es visible toi aussi. Désactivé par défaut.</div>
     <b>Overlay de stream (OBS)</b><div class="seg" id="segOverlay"></div>
     <div class="muted" id="overlayInfo">Affiche ton radar en direct dans OBS : ajoute une « Source navigateur » avec ton lien, en 600 x 600.</div>
@@ -254,6 +272,41 @@ body.stream #streamExit{display:flex}
   <div class="pass" id="passTrack"></div>
   <button class="btn" data-close="ovGarage">OK</button>
 </div></div>
+<div class="overlay" id="ovPlayer"><div class="sheet pn" style="align-items:center;text-align:center">
+  <div id="plCar"></div><div class="d" id="plName" style="font-size:24px"></div><div class="muted" id="plSub"></div>
+  <button class="btn" id="plChat" style="width:100%">DEMANDER À DISCUTER</button>
+  <button class="btn ghost" id="plBlock" style="width:100%;color:#FF8A8A">BLOQUER</button>
+  <button class="btn ghost" data-close="ovPlayer" style="width:100%">FERMER</button>
+  <div class="muted">Ne partage jamais ton adresse ni d'infos perso avec un inconnu.</div>
+</div></div>
+<div class="overlay" id="ovReq" style="z-index:950"><div class="sheet pn" style="align-items:center;text-align:center">
+  <div id="rqCar"></div><div class="d" id="rqName" style="font-size:22px"></div><div id="rqTxt" style="font-weight:700"></div>
+  <button class="btn" id="rqYes" style="width:100%">ACCEPTER</button>
+  <button class="btn ghost" id="rqNo" style="width:100%">REFUSER</button>
+  <button class="btn ghost" id="rqBlock" style="width:100%;color:#FF8A8A">BLOQUER</button>
+</div></div>
+<div class="overlay" id="ovChats" style="align-items:flex-start"><div class="sheet">
+  <div class="d" style="font-size:24px;text-align:center">Messages</div>
+  <div class="pn" id="chatList"></div>
+  <div class="muted">Touche la voiture d'un joueur sur la carte pour lui demander de discuter. Les messages sont chiffrés de bout en bout : seuls vos deux téléphones peuvent les lire.</div>
+  <button class="btn" data-close="ovChats">FERMER</button>
+</div></div>
+<div class="overlay" id="ovChat" style="padding:0;align-items:stretch"><div style="display:flex;flex-direction:column;width:100%;max-width:520px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 10px) 12px calc(env(safe-area-inset-bottom) + 10px);gap:8px">
+  <div class="row"><button class="icon-btn" id="chBack" aria-label="Retour"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div style="flex:1;min-width:0"><div id="chName" style="font-weight:800;font-size:17px"></div><div class="muted" id="chState"></div></div>
+    <button class="icon-btn" id="chCall" aria-label="Appeler" style="background:var(--route)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" style="stroke:var(--ink)" stroke-width="2.4" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg></button>
+    <button class="icon-btn" id="chMore" aria-label="Bloquer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FF8A8A" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M6 6l12 12"/></svg></button></div>
+  <div id="msgs"></div>
+  <div class="row"><input id="chIn" maxlength="500" placeholder="Message…" autocomplete="off" style="flex:1;min-width:0;min-height:48px;border-radius:24px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);padding:0 16px;font-size:16px;color:#fff">
+    <button class="icon-btn" id="chMic" aria-label="Message vocal (appuie pour enregistrer)" style="border-radius:50%"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+    <button class="icon-btn" id="chSend" aria-label="Envoyer" style="border-radius:50%;background:var(--route)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" style="stroke:var(--ink)" stroke-width="2.6" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l16-8-6 16-2-6z"/></svg></button></div>
+</div></div>
+<div class="overlay" id="ovCall" style="z-index:980"><div class="sheet" style="align-items:center;text-align:center">
+  <div id="clCar"></div><div class="d" id="clName" style="font-size:26px"></div><div id="clState" style="font-weight:700"></div>
+  <div class="row" style="width:100%"><button class="btn" id="clAccept" style="background:#3DDC84">DÉCROCHER</button><button class="btn" id="clMute" style="display:none;background:var(--panel);color:#fff">MICRO</button><button class="btn" id="clHang" style="background:#FF3B30;color:#fff">RACCROCHER</button></div>
+  <div class="muted">Appel chiffré, d'un téléphone à l'autre. Sur certains réseaux 4G/5G, la connexion peut échouer : essaie en Wi-Fi.</div>
+</div></div>
+<audio id="callAudio" autoplay playsinline></audio>
 <div class="overlay" id="ovCar"><div class="sheet pn">
   <div class="d" style="font-size:20px">Ma voiture</div>
   <div class="muted" id="carInfo"></div>
@@ -833,7 +886,7 @@ function openFull() {
   }
   setTimeout(() => { fmap.resize(); if (pos) fmap.jumpTo({ center: [pos.longitude, pos.latitude] }); }, 30);
   renderChips(); drawPOIs(); drawRoute(); drawMeFull(); drawCar(); drawCrates();
-  for (const o of others.values()) if (!o.mf && o.d) o.mf = htmlMarker(otherHTML(o.d, fmap.getBearing()), [+o.d.lng, +o.d.lat]).addTo(fmap);
+  for (const [oid, o] of others) if (!o.mf && o.d) { o.mf = htmlMarker(otherHTML(o.d, fmap.getBearing()), [+o.d.lng, +o.d.lat]).addTo(fmap); o.mf.getElement().addEventListener('click', e => { e.stopPropagation(); openPlayer(oid); }); }
 }
 function drawMeFull() {
   if (!fmap || !pos) return;
@@ -1096,23 +1149,46 @@ const others = new Map();   // id -> { d, mr, mf }
 const otherHTML = (d, bearing) => `<div class="other">${Cars.carSVG(Live.clean(d.car, 10) || 'compact', Live.clean(d.col, 10) || 'coral', 34, (+d.h || 0) - bearing)}<span>${Live.clean(d.n, 16)} · ${Math.max(1, Math.min(99, +d.lvl || 1))}</span></div>`;
 const wcell = (la, lo) => Math.floor(la * 10) + '_' + Math.floor(lo * 10);
 let lastPub = 0, lastPubLL = null, liveCells = '';
+// ---- Zones privées : invisible chez soi / au taf / dans ses zones ----
+function privZones() {
+  return [...(S.favs || []).filter(f => f.kind === 'home' || f.kind === 'work').map(f => ({ lat: f.lat, lng: f.lng, n: f.name })), ...(S.pzones || [])];
+}
+function inPrivate() {
+  if (S.privacy === false || !pos) return false;
+  const r = S.pradius || 500;
+  return privZones().some(z => dist(pos.latitude, pos.longitude, z.lat, z.lng) < r);
+}
+$('addPZone').onclick = () => {
+  if (!pos) return toast('Position introuvable pour le moment.');
+  S.pzones = [...(S.pzones || []), { lat: pos.latitude, lng: pos.longitude, n: 'Zone ' + ((S.pzones || []).length + 1) }].slice(0, 10); saveS(); renderSet(); liveTick();
+  toast('Zone privée ajoutée : tu y seras invisible.');
+};
+function renderPZones() {
+  const z = privZones();
+  $('pzList').innerHTML = z.length ? z.map((x, i) => `<div class="row" style="justify-content:space-between;padding:4px 0"><span>${esc(x.n || 'Zone')}${i < z.length - (S.pzones || []).length ? ' (favori)' : ''}</span>${i >= z.length - (S.pzones || []).length ? `<button class="icon-btn" style="width:32px;height:32px" data-pz="${i - (z.length - (S.pzones || []).length)}" aria-label="Supprimer la zone"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#FF8A8A" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>` : ''}</div>`).join('')
+    : "Aucune zone pour l'instant. Enregistre ta Maison en favori (★), ou ajoute ta position.";
+  $('pzList').querySelectorAll('[data-pz]').forEach(b => b.onclick = () => { S.pzones.splice(+b.dataset.pz, 1); saveS(); renderSet(); });
+}
 function liveTick() {
   if (!pos) return;
-  const vis = !!S.visible && !!PRO.name;
+  const hidden = inPrivate();
+  const vis = !!S.visible && !!PRO.name && !hidden;
+  $('privChip').style.display = S.visible && hidden ? 'flex' : 'none';
   // abonnements : la case de ~10 km où je suis, et les 8 autour
   const ci = Math.floor(pos.latitude * 10), cj = Math.floor(pos.longitude * 10), cells = [];
   if (vis) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) cells.push('w/' + (ci + a) + '_' + (cj + b));
-  if (S.overlay) cells.push('o-ping/' + Live.id);
+  if (typeof chatTopics === 'function') cells.push(...chatTopics());
   const key = cells.join(',');
   if (key !== liveCells) { liveCells = key; Live.setSubs(cells); if (!vis) clearOthers(); }
   const now = Date.now(), moved = !lastPubLL || dist(lastPubLL[0], lastPubLL[1], pos.latitude, pos.longitude) > 8;
   if (vis && Live.connected && (now - lastPub > (moved ? 2500 : 8000))) {
     lastPub = now; lastPubLL = [pos.latitude, pos.longitude];
-    Live.pub('w/' + wcell(pos.latitude, pos.longitude), { id: Live.id, n: PRO.name, car: PRO.car, col: PRO.color, lvl: myLvl(), lat: +pos.latitude.toFixed(4), lng: +pos.longitude.toFixed(4), h: Math.round(heading), t: now });
+    Live.pub('w/' + wcell(pos.latitude, pos.longitude), { id: Live.id, k: CK.pub || undefined, c: S.chatOff ? 0 : 1, n: PRO.name, car: PRO.car, col: PRO.color, lvl: myLvl(), lat: +pos.latitude.toFixed(4), lng: +pos.longitude.toFixed(4), h: Math.round(heading), t: now });
   }
   if (S.overlay && now - (liveTick.o || 0) > 1000) {
     liveTick.o = now;
-    Live.pub('o/' + Live.id, { lat: pos.latitude, lng: pos.longitude, h: Math.round(heading), kmh: Math.round(Math.max(0, (pos.speed || 0) * 3.6)), lim: limit, st: $('street').textContent, n: PRO.name, lvl: myLvl(), xp: xp(), car: PRO.car, col: PRO.color, th: shownTheme, nav: route ? $('navTxt').textContent : '', d: route ? $('navDist').textContent : '' });
+    if (hidden) Live.pub('o/' + Live.id, { hidden: 1, n: PRO.name, lvl: myLvl(), car: PRO.car, col: PRO.color, th: shownTheme });
+    else Live.pub('o/' + Live.id, { lat: pos.latitude, lng: pos.longitude, h: Math.round(heading), kmh: Math.round(Math.max(0, (pos.speed || 0) * 3.6)), lim: limit, st: $('street').textContent, n: PRO.name, lvl: myLvl(), xp: xp(), car: PRO.car, col: PRO.color, th: shownTheme, nav: route ? $('navTxt').textContent : '', d: route ? $('navDist').textContent : '' });
   }
 }
 function clearOthers() { for (const o of others.values()) { o.mr?.remove(); o.mf?.remove(); } others.clear(); updatePlayersChip(); }
@@ -1121,19 +1197,246 @@ function updatePlayersChip() {
   $('playersChip').innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#3DDC84" stroke-width="2.6" aria-hidden="true"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 19c1-4 11-4 12 0M14 18c1-3 6-3 7 0"/></svg>${n} joueur${n > 1 ? 's' : ''}`;
 }
 Live.on((topic, d) => {
-  if (!topic.startsWith('w/') || !S.visible || d.id === Live.id) return;
+  if (!topic.startsWith('w/') || !S.visible || d.id === Live.id || isBlocked(Live.clean(d.id, 16))) return;
   if (!isFinite(+d.lat) || !isFinite(+d.lng) || Date.now() - (+d.t || 0) > 60000) return;
   const id = Live.clean(d.id, 16); let o = others.get(id);
   if (!o) { o = {}; others.set(id, o); }
   o.d = d; o.seen = Date.now();
   const ll = [+d.lng, +d.lat];
-  if (!o.mr) o.mr = htmlMarker(otherHTML(d, rmap.getBearing()), ll).addTo(rmap); else { o.mr.setLngLat(ll); o.mr.getElement().innerHTML = otherHTML(d, rmap.getBearing()); }
-  if (fmap) { if (!o.mf) o.mf = htmlMarker(otherHTML(d, fmap.getBearing()), ll).addTo(fmap); else { o.mf.setLngLat(ll); o.mf.getElement().innerHTML = otherHTML(d, fmap.getBearing()); } }
+  if (!o.mr) { o.mr = htmlMarker(otherHTML(d, rmap.getBearing()), ll).addTo(rmap); o.mr.getElement().addEventListener('click', e => { e.stopPropagation(); openPlayer(id); }); } else { o.mr.setLngLat(ll); o.mr.getElement().innerHTML = otherHTML(d, rmap.getBearing()); }
+  if (fmap) { if (!o.mf) { o.mf = htmlMarker(otherHTML(d, fmap.getBearing()), ll).addTo(fmap); o.mf.getElement().addEventListener('click', e => { e.stopPropagation(); openPlayer(id); }); } else { o.mf.setLngLat(ll); o.mf.getElement().innerHTML = otherHTML(d, fmap.getBearing()); } }
   updatePlayersChip();
 });
 setInterval(liveTick, 2500);
 setInterval(() => { const now = Date.now(); for (const [id, o] of others) if (now - o.seen > 30000) { o.mr?.remove(); o.mf?.remove(); others.delete(id); } updatePlayersChip(); }, 5000);
 $('copyOverlay').onclick = async () => { const url = location.origin + location.pathname.replace(/index\.html$/, '') + 'overlay.html#' + Live.id; try { await navigator.clipboard.writeText(url); toast('Lien overlay copié !'); } catch { prompt('Ton lien overlay :', url); } };
+
+// ================= Chat chiffré, vocaux et appels =================
+// Chiffrement de bout en bout : clés ECDH P-256 propres à chaque téléphone + AES-GCM.
+// Le serveur public ne voit que des messages illisibles.
+const ab2b = buf => { const u = new Uint8Array(buf); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+const b2ab = b => { const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u.buffer; };
+const CK = { priv: null, pub: '', cache: new Map(), ready: null };
+CK.ready = (async () => {
+  if (!crypto?.subtle) return;
+  const st = store.get('bn.keys', null);
+  try {
+    if (st) { CK.priv = await crypto.subtle.importKey('jwk', st.priv, { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveKey']); CK.pub = st.pub; return; }
+  } catch {}
+  const kp = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey']);
+  CK.priv = kp.privateKey; CK.pub = ab2b(await crypto.subtle.exportKey('raw', kp.publicKey));
+  store.set('bn.keys', { priv: await crypto.subtle.exportKey('jwk', kp.privateKey), pub: CK.pub });
+})();
+async function keyWith(pub) {
+  if (CK.cache.has(pub)) return CK.cache.get(pub);
+  const pk = await crypto.subtle.importKey('raw', b2ab(pub), { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+  const k = await crypto.subtle.deriveKey({ name: 'ECDH', public: pk }, CK.priv, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  CK.cache.set(pub, k); return k;
+}
+async function seal(pub, obj) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await keyWith(pub), new TextEncoder().encode(JSON.stringify(obj)));
+  return { iv: ab2b(iv), ct: ab2b(ct) };
+}
+async function unseal(pub, iv, ct) {
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b2ab(iv) }, await keyWith(pub), b2ab(ct));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+
+// Conversations : id -> { n, k, car, col, lvl, st: 'out'|'in'|'open'|'no', msgs: [], unread }
+const convs = new Map(Object.entries(store.get('bn.convs', {})).map(([id, c]) => [id, { ...c, msgs: (c.msgs || []).filter(m => m.text) }]));
+const saveConvs = () => { const o = {}; for (const [id, c] of convs) o[id] = { ...c, msgs: c.msgs.filter(m => m.text).slice(-80) }; store.set('bn.convs', o); };
+S.blocked = S.blocked || [];
+const isBlocked = id => S.blocked.includes(id);
+let chatWith = null, lastReq = {};
+function chatTopics() { return S.chatOff && !convs.size ? [] : ['dm/' + Live.id]; }
+async function send(id, payload) {
+  await CK.ready; const c = convs.get(id) || {}, pub = c.k || others.get(id)?.d?.k;
+  if (!pub || !Live.connected) { toast('Pas de connexion avec ce joueur pour le moment.'); return false; }
+  Live.pub('dm/' + id, { f: Live.id, fk: CK.pub, ...(await seal(pub, payload)) }); return true;
+}
+function playerBits(d) { return { n: Live.clean(d.n, 16), car: Live.clean(d.car, 10), col: Live.clean(d.col, 10), lvl: Math.max(1, Math.min(99, +d.lvl || 1)) }; }
+
+// Toucher un joueur sur la carte
+function openPlayer(id) {
+  const o = others.get(id); if (!o) return; const b = playerBits(o.d), c = convs.get(id);
+  $('plCar').innerHTML = Cars.carSVG(b.car || 'compact', b.col || 'coral', 90);
+  $('plName').textContent = b.n; $('plSub').textContent = `Niveau ${b.lvl}`;
+  const canChat = !!o.d.k && o.d.c !== 0;
+  $('plChat').textContent = c?.st === 'open' ? 'OUVRIR LE CHAT' : c?.st === 'out' ? 'DEMANDE ENVOYÉE' : canChat ? 'DEMANDER À DISCUTER' : 'CHAT DÉSACTIVÉ';
+  $('plChat').disabled = !canChat && c?.st !== 'open';
+  $('plChat').onclick = async () => {
+    if (c?.st === 'open') { $('ovPlayer').classList.remove('on'); return openChat(id); }
+    if (Date.now() - (lastReq[id] || 0) < 60000) return toast('Demande déjà envoyée, patiente un peu.');
+    if (!PRO.name) return toast("Choisis d'abord un pseudo dans l'écran PTS.");
+    convs.set(id, { ...b, k: o.d.k, st: 'out', msgs: c?.msgs || [], unread: 0 }); saveConvs(); liveTick();
+    if (await send(id, { t: 'req', n: PRO.name, car: PRO.car, col: PRO.color, lvl: myLvl() })) { lastReq[id] = Date.now(); toast(`Demande envoyée à ${b.n}.`); }
+    $('ovPlayer').classList.remove('on');
+  };
+  $('plBlock').onclick = () => { block(id); $('ovPlayer').classList.remove('on'); };
+  $('ovPlayer').classList.add('on');
+}
+function block(id) {
+  if (!S.blocked.includes(id)) S.blocked.push(id); saveS();
+  const c = convs.get(id); if (c) { convs.delete(id); saveConvs(); }
+  if (call?.id === id) endCall(true);
+  $('ovChat').classList.remove('on'); toast('Joueur bloqué. Il ne pourra plus te contacter.'); renderChatBadge();
+}
+
+// Messages reçus
+Live.on(async (topic, m) => {
+  if (topic !== 'dm/' + Live.id || !m.f || !m.fk || !m.iv || !m.ct) return;
+  const id = Live.clean(m.f, 16); if (isBlocked(id)) return;
+  let c = convs.get(id);
+  if (c?.k && c.k !== m.fk) return;                     // clé différente : on ignore (usurpation)
+  await CK.ready; let d; try { d = await unseal(m.fk, m.iv, m.ct); } catch { return; }
+  if (!d || typeof d.t !== 'string') return;
+  if (d.t === 'req') {
+    if (S.chatOff || c?.st === 'open') return;
+    if (!others.has(id)) return;                          // seulement les joueurs proches et visibles
+    c = { ...playerBits(d), k: m.fk, st: 'in', msgs: c?.msgs || [], unread: 0 }; convs.set(id, c); saveConvs(); liveTick();
+    $('rqCar').innerHTML = Cars.carSVG(c.car || 'compact', c.col || 'coral', 80); $('rqName').textContent = c.n;
+    $('rqTxt').textContent = `Niveau ${c.lvl} · veut discuter avec toi`;
+    $('rqYes').onclick = async () => { c.st = 'open'; saveConvs(); await send(id, { t: 'acc', n: PRO.name, car: PRO.car, col: PRO.color, lvl: myLvl() }); $('ovReq').classList.remove('on'); openChat(id); };
+    $('rqNo').onclick = async () => { await send(id, { t: 'dec' }); convs.delete(id); saveConvs(); $('ovReq').classList.remove('on'); };
+    $('rqBlock').onclick = () => { $('ovReq').classList.remove('on'); block(id); };
+    $('ovReq').classList.add('on'); navigator.vibrate?.(200);
+    return;
+  }
+  if (!c) return;
+  if (d.t === 'acc') { if (c.st !== 'out') return; Object.assign(c, playerBits(d), { st: 'open' }); saveConvs(); toast(`${c.n} a accepté de discuter !`); if (chatWith === id) renderChat(); renderChatBadge(); return; }
+  if (d.t === 'dec') { c.st = 'no'; saveConvs(); toast(`${c.n} a refusé la demande.`); if (chatWith === id) renderChat(); return; }
+  if (c.st !== 'open') return;
+  if (d.t === 'msg' && typeof d.text === 'string') addMsg(id, { me: false, text: d.text.slice(0, 500), ts: Date.now() });
+  else if (d.t === 'voice' && typeof d.b64 === 'string' && d.b64.length < 400000) addMsg(id, { me: false, audio: URL.createObjectURL(new Blob([b2ab(d.b64)], { type: Live.clean(d.mime, 40) || 'audio/mp4' })), dur: +d.dur || 0, ts: Date.now() });
+  else if (d.t === 'bye') { convs.delete(id); saveConvs(); if (chatWith === id) $('ovChat').classList.remove('on'); renderChatBadge(); }
+  else onCallSignal(id, d);
+});
+function addMsg(id, msg) {
+  const c = convs.get(id); if (!c) return;
+  c.msgs.push(msg); if (c.msgs.length > 200) c.msgs.shift();
+  if (!msg.me && chatWith !== id) { c.unread = (c.unread || 0) + 1; navigator.vibrate?.(80); toast(`${c.n} : ${msg.text ? msg.text.slice(0, 40) : 'message vocal'}`); }
+  saveConvs(); if (chatWith === id) renderChat(); renderChatBadge();
+}
+function renderChatBadge() {
+  const n = [...convs.values()].reduce((a, c) => a + (c.unread || 0) + (c.st === 'in' ? 1 : 0), 0);
+  $('chatBadge').style.display = n ? 'flex' : 'none'; $('chatBadge').textContent = n;
+}
+function renderChatList() {
+  const list = [...convs.entries()];
+  $('chatList').innerHTML = list.length ? list.map(([id, c]) => `<button data-cv="${esc(id)}" class="row" style="width:100%;background:none;border:0;border-bottom:1px solid rgba(255,255,255,.1);padding:10px 0;text-align:left">${Cars.carSVG(c.car || 'compact', c.col || 'coral', 36)}<div style="flex:1;min-width:0"><div style="font-weight:800">${esc(c.n)}</div><div class="muted">${{ out: 'Demande envoyée', in: 'Veut discuter avec toi', no: 'A refusé', open: c.msgs.length ? esc((c.msgs[c.msgs.length - 1].text || 'Message vocal').slice(0, 40)) : 'Chat ouvert' }[c.st]}</div></div>${c.unread ? `<span style="background:#FF3B30;border-radius:9px;padding:1px 7px;font-weight:800;font-size:12px">${c.unread}</span>` : ''}</button>`).join('')
+    : `<div class="muted">Aucune conversation pour l'instant.</div>`;
+  $('chatList').querySelectorAll('[data-cv]').forEach(b => b.onclick = () => { $('ovChats').classList.remove('on'); openChat(b.dataset.cv); });
+}
+$('openChats').onclick = () => { renderChatList(); $('ovChats').classList.add('on'); };
+function openChat(id) { chatWith = id; const c = convs.get(id); if (!c) return; c.unread = 0; saveConvs(); renderChatBadge(); renderChat(); $('ovChat').classList.add('on'); }
+function renderChat() {
+  const c = convs.get(chatWith); if (!c) return;
+  $('chName').textContent = c.n;
+  $('chState').textContent = { out: 'En attente de son accord…', in: 'Veut discuter avec toi', no: 'A refusé la demande', open: 'Chat chiffré de bout en bout' }[c.st];
+  const open = c.st === 'open';
+  for (const b of ['chIn', 'chMic', 'chSend', 'chCall']) $(b).disabled = !open;
+  $('msgs').innerHTML = c.msgs.map(m => `<div class="bub ${m.me ? 'me' : 'them'}">${m.text ? esc(m.text) : m.audio ? `<audio controls preload="metadata" src="${m.audio}"></audio>` : '<i>Message vocal expiré</i>'}<small>${new Date(m.ts).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</small></div>`).join('');
+  $('msgs').scrollTop = 1e9;
+}
+$('chBack').onclick = () => { chatWith = null; $('ovChat').classList.remove('on'); };
+$('chMore').onclick = () => { const id = chatWith; if (confirm('Bloquer ce joueur ?')) { send(id, { t: 'bye' }); block(id); } };
+async function sendText() {
+  const t = $('chIn').value.trim(); if (!t || !chatWith) return;
+  if (await send(chatWith, { t: 'msg', text: t.slice(0, 500) })) { $('chIn').value = ''; addMsg(chatWith, { me: true, text: t.slice(0, 500), ts: Date.now() }); }
+}
+$('chSend').onclick = sendText;
+$('chIn').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); sendText(); } });
+
+// Messages vocaux : appuie pour enregistrer, appuie encore pour envoyer (20 s max)
+let rec = null;
+$('chMic').onclick = async () => {
+  if (rec) { rec.stop(); return; }
+  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') return toast('Les messages vocaux ne sont pas gérés ici.');
+  let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { return toast('Autorise le micro pour envoyer un vocal.'); }
+  const mime = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find(t => MediaRecorder.isTypeSupported?.(t)) || '';
+  const r = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 24000 } : undefined), chunks = [], t0 = Date.now();
+  rec = r; $('chMic').classList.add('rec'); toast('Enregistrement… appuie encore pour envoyer.');
+  const limit = setTimeout(() => r.state === 'recording' && r.stop(), 20000);
+  r.ondataavailable = e => e.data.size && chunks.push(e.data);
+  r.onstop = async () => {
+    clearTimeout(limit); stream.getTracks().forEach(t => t.stop()); rec = null; $('chMic').classList.remove('rec');
+    const blob = new Blob(chunks, { type: r.mimeType || mime || 'audio/mp4' }), dur = Math.round((Date.now() - t0) / 1000);
+    if (dur < 1) return;
+    const b64 = ab2b(await blob.arrayBuffer());
+    if (b64.length > 350000) return toast('Vocal trop long, fais plus court.');
+    if (await send(chatWith, { t: 'voice', mime: blob.type, b64, dur })) addMsg(chatWith, { me: true, audio: URL.createObjectURL(blob), dur, ts: Date.now() });
+  };
+  r.start();
+};
+
+// Appels audio (WebRTC, signalisation chiffrée via le chat)
+const ICE = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }];
+let call = null;   // { id, pc, stream, state, pend: [] }
+function callUI(state) {
+  const c = convs.get(call?.id) || {};
+  $('clCar').innerHTML = Cars.carSVG(c.car || 'compact', c.col || 'coral', 90); $('clName').textContent = c.n || '';
+  $('clState').textContent = { calling: 'Appel en cours…', ringing: 'Appel entrant', connecting: 'Connexion…', live: 'En ligne', ended: 'Appel terminé' }[state] || '';
+  $('clAccept').style.display = state === 'ringing' ? '' : 'none';
+  $('clMute').style.display = state === 'live' ? '' : 'none';
+  $('ovCall').classList.toggle('on', state !== 'ended');
+}
+async function mic() { return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+function makePC(id) {
+  const pc = new RTCPeerConnection({ iceServers: ICE });
+  pc.onicecandidate = e => e.candidate && send(id, { t: 'ice', c: e.candidate.toJSON() });
+  pc.ontrack = e => { $('callAudio').srcObject = e.streams[0]; $('callAudio').play().catch(() => {}); };
+  pc.onconnectionstatechange = () => { if (pc.connectionState === 'connected') { call.state = 'live'; callUI('live'); } if (['failed', 'closed'].includes(pc.connectionState)) { if (pc.connectionState === 'failed') toast("L'appel n'a pas pu se connecter. Essaie en Wi-Fi."); endCall(false); } };
+  return pc;
+}
+$('chCall').onclick = async () => {
+  const id = chatWith; if (!id || call) return;
+  $('callAudio').play().catch(() => {});                     // débloque le son sur iPhone (geste du doigt)
+  call = { id, state: 'calling', pend: [] }; callUI('calling');
+  if (!(await send(id, { t: 'call' }))) endCall(false);
+  call && (call.timer = setTimeout(() => { if (call?.state === 'calling') { toast('Pas de réponse.'); endCall(true); } }, 30000));
+};
+async function onCallSignal(id, d) {
+  if (d.t === 'call') {
+    if (call) { send(id, { t: 'call-busy' }); return; }
+    call = { id, state: 'ringing', pend: [] }; callUI('ringing'); navigator.vibrate?.([300, 200, 300, 200, 300]);
+    call.timer = setTimeout(() => { if (call?.state === 'ringing') endCall(true); }, 30000);
+    return;
+  }
+  if (!call || call.id !== id) return;
+  if (d.t === 'call-busy') { toast('Ce joueur est déjà en appel.'); endCall(false); }
+  else if (d.t === 'call-end') { toast('Appel terminé.'); endCall(false); }
+  else if (d.t === 'call-acc' && call.state === 'calling') {
+    clearTimeout(call.timer); call.state = 'connecting'; callUI('connecting');
+    try { call.stream = await mic(); } catch { toast('Autorise le micro pour appeler.'); return endCall(true); }
+    call.pc = makePC(id); call.stream.getTracks().forEach(t => call.pc.addTrack(t, call.stream));
+    const offer = await call.pc.createOffer(); await call.pc.setLocalDescription(offer);
+    send(id, { t: 'sdp', sdp: call.pc.localDescription.toJSON() });
+  }
+  else if (d.t === 'sdp' && d.sdp?.type === 'offer' && call.pc) {
+    await call.pc.setRemoteDescription(d.sdp); for (const c of call.pend.splice(0)) await call.pc.addIceCandidate(c).catch(() => {});
+    const ans = await call.pc.createAnswer(); await call.pc.setLocalDescription(ans);
+    send(id, { t: 'sdp', sdp: call.pc.localDescription.toJSON() });
+  }
+  else if (d.t === 'sdp' && d.sdp?.type === 'answer' && call.pc) { await call.pc.setRemoteDescription(d.sdp); for (const c of call.pend.splice(0)) await call.pc.addIceCandidate(c).catch(() => {}); }
+  else if (d.t === 'ice' && d.c) { if (call.pc?.remoteDescription) call.pc.addIceCandidate(d.c).catch(() => {}); else call.pend.push(d.c); }
+}
+$('clAccept').onclick = async () => {
+  if (!call || call.state !== 'ringing') return;
+  $('callAudio').play().catch(() => {});
+  clearTimeout(call.timer); call.state = 'connecting'; callUI('connecting');
+  try { call.stream = await mic(); } catch { toast('Autorise le micro pour répondre.'); return endCall(true); }
+  call.pc = makePC(call.id); call.stream.getTracks().forEach(t => call.pc.addTrack(t, call.stream));
+  send(call.id, { t: 'call-acc' });
+};
+$('clHang').onclick = () => endCall(true);
+$('clMute').onclick = () => { const t = call?.stream?.getAudioTracks()[0]; if (!t) return; t.enabled = !t.enabled; $('clMute').textContent = t.enabled ? 'MICRO' : 'MICRO COUPÉ'; };
+function endCall(notify) {
+  if (!call) return; const c = call; call = null; clearTimeout(c.timer);
+  if (notify) send(c.id, { t: 'call-end' });
+  try { c.pc?.close(); } catch {} c.stream?.getTracks().forEach(t => t.stop());
+  $('callAudio').srcObject = null; callUI('ended');
+}
 
 // ================= Image du trajet à partager =================
 $('shareTrip').onclick = async () => {
@@ -1210,6 +1513,12 @@ function renderSet() {
   seg('segAuto', [['on', 'Activé'], ['off', 'Coupé']], S.autoNight ? 'on' : 'off', v => { S.autoNight = v === 'on'; paintTheme(); });
   seg('segStream', [['off', 'Coupé'], ['theme', 'Thème'], ['green', 'Fond vert']], S.stream || 'off', v => { S.stream = v === 'off' ? false : v; applyStream(); if (S.stream) $('ovSet').classList.remove('on'); });
   seg('segVisible', [['off', 'Non'], ['on', 'Oui']], S.visible ? 'on' : 'off', v => { if (v === 'on' && !PRO.name) { toast("Choisis d'abord un pseudo dans l'écran PTS."); return; } S.visible = v === 'on'; liveTick(); });
+  seg('segChat', [['on', 'Acceptées'], ['off', 'Refusées']], S.chatOff ? 'off' : 'on', v => { S.chatOff = v === 'off'; liveTick(); });
+  $('blockedInfo').innerHTML = S.blocked.length ? `${S.blocked.length} joueur${S.blocked.length > 1 ? 's' : ''} bloqué${S.blocked.length > 1 ? 's' : ''} · <button id="unblock" style="background:none;border:0;color:var(--route);font-weight:700;padding:0">tout débloquer</button>` : '';
+  if ($('unblock')) $('unblock').onclick = () => { S.blocked = []; saveS(); renderSet(); };
+  seg('segPrivacy', [['on', 'Activées'], ['off', 'Coupées']], S.privacy === false ? 'off' : 'on', v => { S.privacy = v === 'on'; liveTick(); });
+  seg('segPRadius', [['200', '200 m'], ['500', '500 m'], ['1000', '1 km']], String(S.pradius || 500), v => { S.pradius = +v; liveTick(); });
+  renderPZones();
   seg('segOverlay', [['off', 'Coupé'], ['on', 'Activé']], S.overlay ? 'on' : 'off', v => { S.overlay = v === 'on'; liveTick(); });
   $('copyOverlay').style.display = S.overlay ? '' : 'none';
   renderFavs(); renderVoiceSel();
@@ -1304,7 +1613,7 @@ $('go').onclick = async () => {
   $('start').style.display = 'none';
   setTimeout(() => { rmap.resize(); radarCam(); }, 50);
 };
-applyTheme(S.theme); $('pts').textContent = points(); updateNav(); renderFavs(); refreshLevel(); importFriend(); applyStream(); drawMe();
+renderChatBadge(); applyTheme(S.theme); $('pts').textContent = points(); updateNav(); renderFavs(); refreshLevel(); importFriend(); applyStream(); drawMe();
 setInterval(() => { if (effTheme() !== shownTheme) paintTheme(); }, 60000);
 }
 </script>

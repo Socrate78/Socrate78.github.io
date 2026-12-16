@@ -133,8 +133,11 @@ let last = 0;
 if (!id) $('wait').textContent = "Lien incomplet : copie ton lien overlay depuis les réglages de BlipNav.";
 else Live.sub('o/' + id);
 Live.on((topic, d) => {
-  if (topic !== 'o/' + id || !isFinite(+d.lat)) return;
-  last = Date.now(); $('wait').style.display = 'none';
+  if (topic !== 'o/' + id) return;
+  last = Date.now();
+  if (d.hidden) { $('wait').style.display = 'flex'; $('wait').textContent = 'Position masquée (zone privée)'; return; }
+  if (!isFinite(+d.lat)) return;
+  $('wait').style.display = 'none';
   if (d.th && THEMES[d.th] && d.th !== theme) { theme = d.th; themeMap(map); const t = THEMES[theme]; $('radar').style.background = `conic-gradient(${t.warm},${t.accent},${t.third},${t.route},${t.warm})`; }
   const h = map.getContainer().clientHeight;
   map.easeTo({ center: [+d.lng, +d.lat], bearing: +d.h || 0, pitch: 55, zoom: 16.4, padding: { top: h * .3, bottom: 0, left: 0, right: 0 }, duration: 950 });
