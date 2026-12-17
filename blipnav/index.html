@@ -103,6 +103,17 @@ body.camOn #hud::before{content:'';position:fixed;inset:0;background:linear-grad
 body.inCall #pip.has{display:flex}
 #pip video{width:96px;height:128px;object-fit:cover;border-radius:14px;border:2px solid var(--route);background:#000;box-shadow:0 6px 18px rgba(0,0,0,.45)}
 #pip video.self{width:72px;height:96px;border-color:#fff;transform:scaleX(-1)}
+ #tuto{position:fixed;inset:0;z-index:1300;background:rgba(10,6,20,.92);display:none;flex-direction:column;align-items:center;justify-content:center;padding:28px;text-align:center;backdrop-filter:blur(3px)}
+#tuto.on{display:flex}
+#tuto .ic{font-size:60px;margin-bottom:6px}
+#tuto h3{font:400 26px Bungee,system-ui;color:#fff;margin:6px 0}
+#tuto p{font:600 16px Inter,system-ui;color:rgba(255,255,255,.88);max-width:340px;line-height:1.5;margin:0}
+#tDots{display:flex;gap:8px;margin:22px 0}
+#tDots i{width:9px;height:9px;border-radius:50%;background:rgba(255,255,255,.25)}
+#tDots i.on{background:var(--route);box-shadow:0 0 10px var(--route)}
+#tuto .row{width:100%;max-width:360px;gap:10px}
+#tChk{display:flex;align-items:center;gap:8px;justify-content:center;margin-top:18px;color:rgba(255,255,255,.75);font:600 14px Inter,system-ui}
+#tChk input{width:20px;height:20px;accent-color:var(--route)}
 #notifs{position:fixed;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 8px);z-index:1100;display:flex;flex-direction:column;gap:8px;pointer-events:none}
 .nt{display:flex;gap:10px;align-items:center;background:rgba(24,16,40,.94);border:1px solid rgba(255,255,255,.12);border-left:5px solid var(--c,#2EF2D0);border-radius:18px;padding:10px 12px;color:#fff;box-shadow:0 10px 28px rgba(0,0,0,.45);transform:translateY(-130%);transition:transform .35s cubic-bezier(.2,1.3,.4,1),opacity .3s;pointer-events:auto}
 .nt.in{transform:none}.nt.out{opacity:0;transform:translateY(-40%)}
@@ -322,6 +333,7 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
     <button class="btn ghost" id="testFx" style="min-height:40px;color:#fff">TESTER L'ALERTE ZONE DE CONTRÔLE</button>
     <b>Messages lus à l'arrêt</b><div class="seg" id="segQuiet"></div>
     <div class="muted">Au-dessus de 10 km/h, les messages sont mis de côté, puis Maya ou Kenzo te les lisent dès que tu es arrêté.</div>
+    <button class="btn ghost" id="openTuto" style="min-height:44px;color:#fff">REVOIR LE TUTORIEL</button>
     <b>Mode copilote</b>
     <button class="btn ghost" id="openCopilot" style="color:#fff;min-height:44px">INVITER UN COPILOTE (QR CODE)</button>
     <div class="muted">Ton passager scanne le code : depuis son téléphone, il choisit la destination et fait les signalements pour toi.</div>
@@ -416,6 +428,9 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
 <audio id="callAudio" autoplay playsinline></audio>
 <video id="camVid" playsinline muted autoplay></video>
 <div id="pip" aria-label="Vidéos de l’appel"></div>
+<div id="tuto"><div class="ic" id="tIc"></div><h3 id="tTitle"></h3><p id="tText"></p><div id="tDots"></div>
+  <div class="row"><button class="btn ghost" id="tSkip" style="color:#fff">PASSER</button><button class="btn warm" id="tNext">SUIVANT</button></div>
+  <label id="tChk"><input type="checkbox" id="tNever">Ne plus afficher</label></div>
 <div id="notifs" aria-live="polite"></div>
 <div id="scanFx"><div class="tx">ANALYSE DU VÉHICULE…</div><div class="br"></div><div class="ln"></div></div>
 <div id="camBar"><button id="camRec" aria-label="Enregistrer"><span class="dot"></span></button><div id="camTimer">0:00</div><button id="camScan" aria-label="Scanner un véhicule" style="border-color:var(--route)">SCAN</button><button id="camShot" aria-label="Photo">PHOTO</button><button id="camFlip" aria-label="Changer de caméra">⟲</button><button id="camClose" aria-label="Fermer la caméra">✕</button></div>
@@ -2968,6 +2983,7 @@ $('replayTrip').onclick = async () => {
 // ================= 8. Mode copilote =================
 let copilot = null;      // côté conducteur : { id, k, n }
 let piloting = null;     // côté passager : { id, k, n, mr, mf }
+$('openTuto').onclick = () => { $('ovSet').classList.remove('on'); openTuto(); };
 $('openCopilot').onclick = async () => {
   await CK.ready; if (!PRO.name) return toast("Choisis d'abord un pseudo dans l'écran PTS.");
   const url = location.origin + location.pathname + '#cp=' + Live.id + '.' + CK.pub.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -3226,8 +3242,29 @@ $('go').onclick = async () => {
   navigator.geolocation.watchPosition(onPos, e => { if (e.code === 1) toast('Autorise la localisation : Réglages > Confidentialité > Service de localisation > Sites Safari.'); }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
   keepAwake(); copilotHello();
   $('start').style.display = 'none';
-  setTimeout(() => { rmap.resize(); radarCam(); }, 50);
+  setTimeout(() => { rmap.resize(); radarCam(); if (!store.get('bn.tutoSeen', 0)) setTimeout(openTuto, 500); }, 50);
 };
+// ================= Tutoriel de bienvenue (1er lancement, option « ne plus afficher ») =================
+const TUTO = [
+  ['🗺️', 'Bienvenue sur BlipNav', 'Ton GPS façon jeu vidéo. Un radar rond, des icônes partout, et plein de trucs cachés. On fait le tour en 30 secondes ?'],
+  ['📡', 'Ton radar', 'Au centre, c\u2019est toi. Touche le radar pour ouvrir la grande carte en 3D, et touche un lieu pour voir s\u2019il est ouvert et t\u2019y rendre.'],
+  ['🚦', 'Trafic & zones', 'Le trafic en temps réel colore les routes. Les zones de contrôle et les signalements des autres joueurs s\u2019affichent avec une alerte vocale.'],
+  ['📹', 'Webcams du monde', 'Le bouton CAMS ouvre la caméra la plus proche de toi. Fais défiler le monde entier avec les flèches.'],
+  ['👥', 'Tes potes & ton crew', 'Ajoute tes amis par pseudo, vois-les sur la carte, appelle-les en vidéo, et roulez ensemble en mode convoi.'],
+  ['🏆', 'Monte en niveau', 'Gagne de l\u2019XP, scanne des voitures, débloque des caisses et des couleurs. Chez toi, tu restes invisible : ta vie privée est protégée.'],
+];
+let tIdx = 0;
+function renderTuto() {
+  const t = TUTO[tIdx]; $('tIc').textContent = t[0]; $('tTitle').textContent = t[1]; $('tText').textContent = t[2];
+  $('tDots').innerHTML = TUTO.map((_, i) => `<i class="${i === tIdx ? 'on' : ''}"></i>`).join('');
+  $('tNext').textContent = tIdx === TUTO.length - 1 ? 'C\u2019EST PARTI !' : 'SUIVANT';
+  $('tChk').style.display = tIdx === TUTO.length - 1 ? 'flex' : 'none';
+}
+function openTuto() { tIdx = 0; renderTuto(); $('tuto').classList.add('on'); }
+function closeTuto() { if ($('tNever').checked) store.set('bn.tutoSeen', 1); $('tuto').classList.remove('on'); }
+$('tNext').onclick = () => { if (tIdx < TUTO.length - 1) { tIdx++; renderTuto(); } else closeTuto(); };
+$('tSkip').onclick = closeTuto;
+
 // ================= Barre latérale de défilement =================
 (() => {
   const bar = $('sideBar'), th = $('sideThumb'); let ov = null, drag = null;
