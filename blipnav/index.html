@@ -3510,9 +3510,10 @@ async function renderFeed() {
   if (SB.on) {
     let remote = [], err = '';
     try { remote = (await SB.feed('post')).map(sbMap); } catch (e) { err = (e && e.message) || String(e); }
-    feedCache = remote;
+    const local = (((await DB.all().catch(() => [])) || []).filter(p => !p.sbId)); local.forEach(p => p.mine = true);
+    feedCache = [...remote, ...local].sort((a, b) => (b.ts || 0) - (a.ts || 0));
     $('feedBanner').innerHTML = err
-      ? '⚠️ Connexion au fil impossible — ' + esc(err)
+      ? '📵 Hors ligne — tes publications restent visibles sur ton téléphone. (' + esc(err) + ')'
       : '🌍 Fil partagé en direct' + (S.feedPrivate ? ' · 🔒 tes publications restent privées (non partagées)' : '');
   } else {
     feedCache = (await DB.all().catch(() => [])) || [];
@@ -3569,19 +3570,21 @@ $('postSend').onclick = async () => {
   if (!postBlob) return toast('Choisis d\'abord une photo ou une vidéo.');
   const place = $('postPlace').checked ? ($('street')?.textContent || '').slice(0, 40) : '';
   const cap = $('postCap').value.trim(), blob = postBlob, kind = postKind;
-  await savePostLocal(blob, kind, cap, place);
+  const lp = await savePostLocal(blob, kind, cap, place);
   postBlob = null; $('ovPost').classList.remove('on'); $('ovClip').classList.remove('on');
   PRO.bonus = (PRO.bonus || 0) + 10; savePro(); refreshLevel();
+  renderFeed();
   // Partage sur le fil commun (sauf si compte privé)
   if (SB.on && !S.feedPrivate) {
     notif('⏳', 'Publication en cours…', 'Envoi de ta photo au fil partagé', 'var(--route)', false);
     try {
       const url = await SB.upload(blob, kind === 'video' ? 'mp4' : 'jpg');
-      await SB.add({ kind: 'post', author_id: Live.id, author: PRO.name || 'Anonyme', avatar: PRO.avatar || '', media_url: url, media_kind: kind === 'video' ? 'video' : 'photo', caption: cap, place, km: +(trip.km || 0).toFixed(1) });
+      const row = await SB.add({ kind: 'post', author_id: Live.id, author: PRO.name || 'Anonyme', avatar: PRO.avatar || '', media_url: url, media_kind: kind === 'video' ? 'video' : 'photo', caption: cap, place, km: +(trip.km || 0).toFixed(1) });
+      if (row && row.id) { lp.sbId = row.id; await DB.put(lp); }
       notif('🌍', 'Publié sur le fil', 'Tout le monde peut le voir · +10 XP', 'var(--route)');
-    } catch (e) { notif('📵', 'Partage en ligne échoué', 'Erreur : ' + (e && e.message || e) + ' — publié en local.', '#E8A13A', false); console.log('SB publish err', e); }
+    } catch (e) { notif('📵', 'Partage en ligne échoué', 'Erreur : ' + (e && e.message || e) + ' — visible en local.', '#E8A13A', false); console.log('SB publish err', e); }
+    renderFeed();
   } else { notif('🚗', S.feedPrivate ? 'Publié (compte privé)' : 'Publié sur ton fil', '+10 XP', 'var(--route)'); }
-  renderFeed();
 };
 
 // ================= Tutoriel de bienvenue
