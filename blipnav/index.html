@@ -547,9 +547,22 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
     <button class="icon-btn" data-close="ovFeed" aria-label="Fermer">✕</button>
   </div>
   <div id="feedBanner" class="muted" style="padding:0 16px 8px;font-size:12px"></div>
+  <div id="storyRow" style="display:flex;gap:12px;overflow-x:auto;padding:4px 16px 12px;-webkit-overflow-scrolling:touch"></div>
   <div id="liveRow" style="display:none;gap:10px;overflow-x:auto;padding:0 16px 10px"></div>
   <button class="btn acc" id="goLiveBtn" style="margin:0 16px 10px;width:auto">🔴 PASSER EN LIVE</button>
   <div id="feedList" style="flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 12px 24px;display:flex;flex-direction:column;gap:16px"></div>
+</div></div>
+<div class="overlay" id="ovStory" style="padding:0;background:#000;z-index:960"><div style="position:relative;width:100%;height:100%;max-width:520px;margin:0 auto;display:flex;flex-direction:column">
+  <div id="stBars" style="position:absolute;top:calc(env(safe-area-inset-top) + 8px);left:10px;right:10px;display:flex;gap:4px;z-index:3"></div>
+  <div class="row" style="position:absolute;top:calc(env(safe-area-inset-top) + 20px);left:12px;right:12px;align-items:center;gap:10px;z-index:3">
+    <div id="stAv" style="width:38px;height:38px;border-radius:50%;overflow:hidden;background:var(--route);display:flex;align-items:center;justify-content:center;font-weight:800;color:#2A0F1F"></div>
+    <div style="flex:1;min-width:0"><div id="stName" style="font-weight:800;color:#fff;text-shadow:0 1px 4px #000"></div><div id="stAgo" class="muted" style="font-size:12px;color:#ddd"></div></div>
+    <button class="icon-btn" id="stClose" aria-label="Fermer" style="color:#fff">✕</button>
+  </div>
+  <div id="stMedia" style="flex:1;display:flex;align-items:center;justify-content:center;overflow:hidden"></div>
+  <div id="stCap" style="position:absolute;bottom:40px;left:16px;right:16px;color:#fff;font-weight:700;text-shadow:0 2px 8px #000;text-align:center"></div>
+  <div id="stPrev" style="position:absolute;left:0;top:60px;bottom:0;width:30%;z-index:2"></div>
+  <div id="stNext" style="position:absolute;right:0;top:60px;bottom:0;width:70%;z-index:2"></div>
 </div></div>
 <div class="overlay" id="ovPost"><div class="sheet" style="align-items:stretch;text-align:left">
   <div class="d" style="font-size:20px;text-align:center">Publier sur le fil</div>
@@ -2728,6 +2741,7 @@ const SB = (() => {
     async comments(pid) { const r = await fetch(base + '/rest/v1/comments?post_id=eq.' + pid + '&order=created_at.asc&limit=100', { headers: h }); return r.ok ? r.json() : []; },
     async addComment(pid, author, text) { try { await fetch(base + '/rest/v1/comments', { method: 'POST', headers: h, body: JSON.stringify({ post_id: pid, author, text }) }); } catch {} },
     async feedBy(author) { const r = await fetch(base + '/rest/v1/posts?author_id=eq.' + encodeURIComponent(author) + '&kind=eq.post&order=created_at.desc&limit=40', { headers: h }); return r.ok ? r.json() : []; },
+    async stories() { const r = await fetch(base + '/rest/v1/posts?kind=eq.story&expires_at=gt.' + new Date().toISOString() + '&order=created_at.asc&limit=200', { headers: h }); return r.ok ? r.json() : []; },
     async terrAll() { const r = await fetch(base + '/rest/v1/territory?order=updated_at.desc&limit=400', { headers: h }); return r.ok ? r.json() : []; },
     async terrSet(row) { try { await fetch(base + '/rest/v1/territory', { method: 'POST', headers: { ...h, Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify(row) }); } catch {} },
   };
@@ -3725,18 +3739,81 @@ async function openComments(id) {
 const timeAgo = t => { const s = (Date.now() - t) / 1000; return s < 60 ? 'à l\'instant' : s < 3600 ? Math.floor(s / 60) + ' min' : s < 86400 ? Math.floor(s / 3600) + ' h' : Math.floor(s / 86400) + ' j'; };
 function feedPrivUI() { if (!$('feedPriv')) return; const p = S.feedPrivate; $('feedPriv').textContent = p ? '🔒' : '🌐'; $('feedPriv').title = p ? 'Compte privé' : 'Compte public'; }
 $('feedPriv') && ($('feedPriv').onclick = () => { S.feedPrivate = !S.feedPrivate; saveS(); feedPrivUI(); renderFeed(); notif(S.feedPrivate ? '🔒' : '🌐', S.feedPrivate ? 'Compte privé' : 'Compte public', S.feedPrivate ? 'Seuls tes amis verront tes publications' : 'Tout le monde peut voir tes publications', 'var(--route)', false); });
-$('openFeed').onclick = () => { $('ovFeed').classList.add('on'); feedPrivUI(); renderFeed(); renderLives(); setTimeout(renderLives, 1200); setTimeout(renderLives, 3000); };
+$('openFeed').onclick = () => { $('ovFeed').classList.add('on'); feedPrivUI(); renderFeed(); renderStories(); renderLives(); setTimeout(renderLives, 1200); setTimeout(renderLives, 3000); };
+
+// ================= Stories (24 h) =================
+let storyGroups = [], stState = null;
+async function renderStories() {
+  const row = $('storyRow'); if (!row) return;
+  const mine = `<button class="icon-btn" id="addStory" style="flex:none;width:64px;height:64px;border-radius:50%;border:2px dashed var(--route);background:rgba(255,255,255,.06);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:11px;color:#fff;gap:2px"><span style="font-size:20px">＋</span>Ta story</button>`;
+  row.innerHTML = mine + '<div class="muted" style="align-self:center;font-size:12px">Chargement…</div>';
+  $('addStory').onclick = () => { postStory = true; postBlob = null; postKind = 'photo'; $('postCap').value = ''; postPrev(); $('ovPost').classList.add('on'); };
+  if (!SB.on) { row.innerHTML = mine; $('addStory').onclick = () => { postStory = true; postBlob = null; $('postCap').value = ''; postPrev(); $('ovPost').classList.add('on'); }; return; }
+  let items = []; try { items = await SB.stories(); } catch {}
+  const groups = {}; for (const it of items) { (groups[it.author_id] = groups[it.author_id] || { id: it.author_id, name: it.author, avatar: it.avatar, items: [] }).items.push(it); }
+  storyGroups = Object.values(groups);
+  const circles = storyGroups.map((g, i) => `<button class="icon-btn storyC" data-sg="${i}" style="flex:none;width:64px;height:64px;border-radius:50%;padding:3px;border:3px solid var(--route);background:none;overflow:hidden"><span style="display:block;width:100%;height:100%;border-radius:50%;overflow:hidden;background:var(--route);display:flex;align-items:center;justify-content:center;font-weight:800;color:#2A0F1F">${g.avatar ? `<img src="${g.avatar}" style="width:100%;height:100%;object-fit:cover">` : esc((g.name || '?')[0].toUpperCase())}</span></button>`).join('');
+  row.innerHTML = mine + circles;
+  $('addStory').onclick = () => { postStory = true; postBlob = null; postKind = 'photo'; $('postCap').value = ''; postPrev(); $('ovPost').classList.add('on'); };
+  row.querySelectorAll('[data-sg]').forEach(b => b.onclick = () => openStory(+b.dataset.sg, 0));
+}
+function openStory(gi, ii) {
+  if (!storyGroups[gi]) return;
+  stState = { gi, ii };
+  $('ovStory').classList.add('on');
+  showStoryItem();
+}
+function showStoryItem() {
+  const g = storyGroups[stState.gi]; if (!g) return closeStory();
+  const it = g.items[stState.ii]; if (!it) return;
+  clearTimeout(stState.timer);
+  $('stAv').innerHTML = it.avatar ? `<img src="${it.avatar}" style="width:100%;height:100%;object-fit:cover">` : esc((it.author || '?')[0].toUpperCase());
+  $('stName').textContent = it.author || 'Anonyme'; $('stAgo').textContent = timeAgo(new Date(it.created_at).getTime());
+  $('stCap').textContent = it.caption || '';
+  $('stBars').innerHTML = g.items.map((_, i) => `<div style="flex:1;height:3px;border-radius:2px;background:rgba(255,255,255,.35);overflow:hidden"><i style="display:block;height:100%;width:${i < stState.ii ? 100 : 0}%;background:#fff;transition:${i === stState.ii ? 'width ' + (it.media_kind === 'video' ? 0 : 5) + 's linear' : 'none'}"></i></div>`).join('');
+  const bar = $('stBars').children[stState.ii]?.firstChild;
+  if (it.media_kind === 'video') {
+    $('stMedia').innerHTML = `<video src="${it.media_url}" playsinline autoplay style="max-width:100%;max-height:100%"></video>`;
+    const v = $('stMedia').querySelector('video'); v.onended = storyNext; v.onloadedmetadata = () => { if (bar) { bar.style.transition = 'width ' + v.duration + 's linear'; requestAnimationFrame(() => bar.style.width = '100%'); } };
+  } else {
+    $('stMedia').innerHTML = `<img src="${it.media_url}" style="max-width:100%;max-height:100%">`;
+    requestAnimationFrame(() => { if (bar) bar.style.width = '100%'; });
+    stState.timer = setTimeout(storyNext, 5000);
+  }
+}
+function storyNext() {
+  if (!stState) return; const g = storyGroups[stState.gi];
+  if (stState.ii + 1 < g.items.length) { stState.ii++; showStoryItem(); }
+  else if (stState.gi + 1 < storyGroups.length) { stState.gi++; stState.ii = 0; showStoryItem(); }
+  else closeStory();
+}
+function storyPrev() { if (!stState) return; if (stState.ii > 0) { stState.ii--; showStoryItem(); } else if (stState.gi > 0) { stState.gi--; stState.ii = 0; showStoryItem(); } }
+function closeStory() { clearTimeout(stState?.timer); stState = null; $('ovStory').classList.remove('on'); $('stMedia').innerHTML = ''; }
+$('stNext').onclick = storyNext; $('stPrev').onclick = storyPrev; $('stClose').onclick = closeStory;
+
 // composer
-let postBlob = null, postKind = 'photo';
+let postBlob = null, postKind = 'photo', postStory = false;
 function postPrev() { const el = $('postPrev'); if (!postBlob) { el.innerHTML = '<span class="muted" style="padding:24px">Prends une photo ou une vidéo avec la caméra, ou choisis un fichier.</span>'; return; } el.innerHTML = postKind === 'video' ? `<video src="${URL.createObjectURL(postBlob)}" playsinline controls loop style="width:100%"></video>` : `<img src="${URL.createObjectURL(postBlob)}" style="width:100%">`; }
 function pickFile(accept, kind) { const i = document.createElement('input'); i.type = 'file'; i.accept = accept; i.onchange = () => { if (i.files[0]) { postBlob = i.files[0]; postKind = kind; postPrev(); } }; i.click(); }
-$('feedNew').onclick = () => { postBlob = clipBlob && clipName ? clipBlob : null; postKind = (clipName || '').endsWith('.jpg') ? 'photo' : (clipBlob ? 'video' : 'photo'); $('postCap').value = ''; postPrev(); $('ovPost').classList.add('on'); };
+$('feedNew').onclick = () => { postStory = false; postBlob = clipBlob && clipName ? clipBlob : null; postKind = (clipName || '').endsWith('.jpg') ? 'photo' : (clipBlob ? 'video' : 'photo'); $('postCap').value = ''; postPrev(); $('ovPost').classList.add('on'); };
 $('postPhoto').onclick = () => pickFile('image/*', 'photo');
 $('postVideo').onclick = () => pickFile('video/*', 'video');
 $('postSend').onclick = async () => {
   if (!postBlob) return toast('Choisis d\'abord une photo ou une vidéo.');
   const place = $('postPlace').checked ? ($('street')?.textContent || '').slice(0, 40) : '';
   const cap = $('postCap').value.trim(), blob = postBlob, kind = postKind;
+  if (postStory) {
+    postStory = false; postBlob = null; $('ovPost').classList.remove('on'); $('ovClip').classList.remove('on');
+    if (!SB.on) return notif('📵', 'Story indisponible', 'Le fil partagé n\'est pas connecté.', '#E8A13A', false);
+    notif('⏳', 'Story en cours…', 'Envoi de ta story', 'var(--route)', false);
+    try {
+      const url = await SB.upload(blob, kind === 'video' ? 'mp4' : 'jpg');
+      await SB.add({ kind: 'story', author_id: Live.id, author: PRO.name || 'Anonyme', avatar: PRO.avatar || '', media_url: url, media_kind: kind === 'video' ? 'video' : 'photo', caption: cap, place, expires_at: new Date(Date.now() + 864e5).toISOString() });
+      PRO.bonus = (PRO.bonus || 0) + 5; savePro(); refreshLevel();
+      notif('📱', 'Story publiée !', 'Visible 24 h par tout le monde · +5 XP', 'var(--route)');
+    } catch (e) { notif('📵', 'Story échouée', 'Erreur : ' + (e && e.message || e), '#E8A13A', false); }
+    renderStories(); return;
+  }
   const lp = await savePostLocal(blob, kind, cap, place);
   postBlob = null; $('ovPost').classList.remove('on'); $('ovClip').classList.remove('on');
   PRO.bonus = (PRO.bonus || 0) + 10; savePro(); refreshLevel();
