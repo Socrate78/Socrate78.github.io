@@ -152,6 +152,7 @@ body.inCall #pip.has{display:flex}
 .tap-ring{position:fixed;border-radius:50%;pointer-events:none;z-index:9999;border:2.5px solid var(--route);box-shadow:0 0 14px var(--route);animation:tapRing .5s ease-out forwards}
 @keyframes tapRing{from{opacity:.8;transform:translate(-50%,-50%) scale(.3)}to{opacity:0;transform:translate(-50%,-50%) scale(2.4)}}
 #scanFx .tx{position:absolute;left:0;right:0;top:calc(26% - 40px);text-align:center;font:400 16px Bungee,system-ui;color:#fff;text-shadow:0 2px 8px #000}
+#scanEdge{position:absolute;left:12%;right:12%;top:26%;bottom:34%;width:76%;height:40%;filter:drop-shadow(0 0 4px var(--route)) drop-shadow(0 0 10px var(--route));mix-blend-mode:screen;image-rendering:auto}
 .statbar{height:10px;border-radius:5px;background:rgba(255,255,255,.12);overflow:hidden}.statbar i{display:block;height:100%;background:linear-gradient(90deg,var(--route),var(--warm))}
 #camBar{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 150px);transform:translateX(-50%);z-index:800;display:none;flex-direction:row;gap:10px;align-items:flex-start}
 .camCtl{display:flex;flex-direction:column;align-items:center;gap:4px}
@@ -511,7 +512,7 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
   <button class="btn" id="liveLeave" style="position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 24px);transform:translateX(-50%);width:auto;padding:0 20px">QUITTER</button>
 </div></div>
 <div id="notifs" aria-live="polite"></div>
-<div id="scanFx"><div class="tx">ANALYSE DU VÉHICULE…</div><div class="glow"></div><div class="br"></div><div class="ln"></div></div>
+<div id="scanFx"><div class="tx">ANALYSE DU VÉHICULE…</div><canvas id="scanEdge"></canvas><div class="glow"></div><div class="br"></div><div class="ln"></div></div>
 <div id="camBar">
   <div class="camCtl"><button id="camScan" aria-label="Scanner un véhicule" style="border-color:var(--route)">🔍</button><span>Scan</span></div>
   <div class="camCtl"><button id="camDual" aria-label="Double caméra">🤳</button><span>Double</span></div>
@@ -2656,18 +2657,49 @@ function spotOf(preds) {
   for (const p of preds) { const key = Object.keys(SPOT).find(k => p.className.split(',').map(x => x.trim()).includes(k) || p.className.startsWith(k)); if (key && p.probability > .08) return { key, p: p.probability }; }
   return null;
 }
+let edgeTimer = null;
+function startEdgeScan(v) {
+  const cvs = $('scanEdge'); if (!cvs) return; const ctx = cvs.getContext('2d');
+  const sw = 180, sh = 180; cvs.width = sw; cvs.height = sh;
+  const off = document.createElement('canvas'); off.width = sw; off.height = sh; const octx = off.getContext('2d', { willReadFrequently: true });
+  clearInterval(edgeTimer);
+  edgeTimer = setInterval(() => {
+    const vw = v.videoWidth, vh = v.videoHeight; if (!vw) return;
+    const side = Math.min(vw, vh) * .8;
+    octx.drawImage(v, (vw - side) / 2, (vh - side) / 2, side, side, 0, 0, sw, sh);
+    let d; try { d = octx.getImageData(0, 0, sw, sh).data; } catch { return; }
+    const out = ctx.createImageData(sw, sh), o = out.data;
+    const lum = i => 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+    for (let y = 1; y < sh - 1; y++) for (let x = 1; x < sw - 1; x++) {
+      const i = (y * sw + x) * 4;
+      const m = Math.abs(lum(i + 4) - lum(i - 4)) + Math.abs(lum(i + sw * 4) - lum(i - sw * 4));
+      if (m > 34) { o[i] = 46; o[i + 1] = 242; o[i + 2] = 208; o[i + 3] = Math.min(255, m * 4); }
+    }
+    ctx.putImageData(out, 0, 0);
+  }, 110);
+}
+function stopEdgeScan() { clearInterval(edgeTimer); edgeTimer = null; const c = $('scanEdge'); if (c) c.getContext('2d').clearRect(0, 0, c.width, c.height); }
+function scanSound() {
+  try {
+    const A = window.AudioContext || window.webkitAudioContext; if (!A) return; const ac = new A();
+    const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sawtooth';
+    o.frequency.setValueAtTime(320, ac.currentTime); o.frequency.exponentialRampToValueAtTime(1400, ac.currentTime + .5);
+    g.gain.setValueAtTime(.0001, ac.currentTime); g.gain.exponentialRampToValueAtTime(.12, ac.currentTime + .05); g.gain.exponentialRampToValueAtTime(.0001, ac.currentTime + .9);
+    o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + .95); setTimeout(() => ac.close(), 1200);
+  } catch {}
+}
 async function scanVehicle() {
   if (!cam.stream) { await camOpen(); if (!cam.stream) return; await new Promise(r => setTimeout(r, 800)); } if ($('scanFx').classList.contains('on')) return;
   const v = $('camVid'), cv = document.createElement('canvas'), vw = v.videoWidth, vh = v.videoHeight; if (!vw) return;
   const side = Math.min(vw, vh) * .8; cv.width = cv.height = 320; cv.getContext('2d').drawImage(v, (vw - side) / 2, (vh - side) / 2, side, side, 0, 0, 320, 320);
-  $('scanFx').classList.add('on'); FX.buzz([30, 50, 30, 50, 90]); navigator.vibrate && navigator.vibrate([30, 50, 30, 50, 90]);
+  $('scanFx').classList.add('on'); FX.buzz([30, 50, 30, 50, 90]); navigator.vibrate && navigator.vibrate([30, 50, 30, 50, 90]); scanSound(); startEdgeScan(v);
   const tStart = Date.now(); let res = null, err = false;
   const big = document.createElement('canvas'); big.width = vw; big.height = vh; big.getContext('2d').drawImage(v, 0, 0);
   const gP = S.geminiKey ? geminiCar(big) : CFG.scanProxy ? proxyCar(big) : Promise.resolve(null);
   try { const net = await getNet(); res = spotOf(await net.classify(cv, 5)); } catch { err = true; }
   const g0 = await gP; if (g0 && g0.vehicule !== false && g0.marque) { err = false; res = res || { key: 'sports car', p: .9 }; res.g = g0; }
   await new Promise(r => setTimeout(r, Math.max(0, 1600 - (Date.now() - tStart))));
-  $('scanFx').classList.remove('on');
+  $('scanFx').classList.remove('on'); stopEdgeScan();
   if (err) return notif('📡', 'Scanner indisponible', 'Vérifie ta connexion : le scanner se télécharge la 1re fois.', '#FF5F6D');
   if (!res) return notif('🔍', 'Aucun véhicule', 'Vise bien une voiture, une moto ou un camion.', '#9AA3B5');
   let [name, rar, base] = SPOT[res.key]; const g = res.g;
