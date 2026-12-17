@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Inter:wght@500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Inter:wght@500;600;700;800&family=Pirata+One&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <style>
 :root{--warm:#FFC46B;--accent:#FF5F6D;--route:#2EF2D0;--third:#C04BD9;--ink:#2A0F1F;--panel:rgba(22,12,38,.86);
@@ -23,6 +23,8 @@
 html,body{margin:0;height:100%;background:#120E26;color:#fff;font:16px/1.4 Inter,system-ui,sans-serif;overflow:hidden;overscroll-behavior:none}
 button,input{font:inherit;color:inherit}
 .d{font-family:Bungee,system-ui,sans-serif;font-weight:400}
+.goth{font-family:'Pirata One',Bungee,cursive !important;letter-spacing:.5px}
+.plus-crown{color:#FFD166}
 .pn{background:var(--panel);border:1px solid rgba(255,255,255,.12);border-radius:20px;padding:12px 14px}
 .row{display:flex;gap:10px;align-items:center}
 .btn{flex:1;min-height:50px;border:0;border-radius:16px;background:var(--route);color:var(--ink);font-family:Bungee,system-ui;font-size:14px;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 10px;cursor:pointer}
@@ -309,6 +311,7 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
   </div>
   <button class="btn warm" id="openGarage">🚗 CHANGER MA VOITURE · GARAGE</button>
   <button class="btn" id="openTerr">🏁 MES TERRITOIRES</button>
+  <button class="btn" id="openShop" style="border-color:#FFD166;color:#FFD166">💎 BLIPNAV+</button>
   <button class="btn" id="openAdminBtn" style="display:none;border-color:#FFD166;color:#FFD166">🛡️ MENU ADMIN</button>
   <div class="pn" id="daily"></div>
   <div class="pn row" id="ecoBox" style="gap:12px"></div>
@@ -342,6 +345,23 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
   <b>Classement des territoires autour de toi</b>
   <div id="terrBoard"></div>
   <button class="btn warm" data-close="ovTerr">FERMER</button>
+</div></div>
+
+<div class="overlay" id="ovShop" style="align-items:flex-start"><div class="sheet">
+  <div class="row" style="justify-content:space-between;align-items:center"><div class="d" style="font-size:22px;background:linear-gradient(90deg,#FFD166,#FF8A3D);-webkit-background-clip:text;background-clip:text;color:transparent">💎 BlipNav+</div><button class="icon-btn" data-close="ovShop" aria-label="Fermer">✕</button></div>
+  <div id="shopStatus" class="pn" style="text-align:center"></div>
+  <b>Avantages BlipNav+</b>
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <div class="row" style="gap:10px"><span style="font-size:22px">👑</span><div>Badge <b>Membre+</b> doré + pseudo en couleur sur ton profil et le fil</div></div>
+    <div class="row" style="gap:10px"><span style="font-size:22px">🎨</span><div>Skins de voiture & thèmes de carte <b>exclusifs</b></div></div>
+    <div class="row" style="gap:10px"><span style="font-size:22px">✨</span><div>Emblèmes de crew <b>premium</b> + effet de trajet doré</div></div>
+    <div class="row" style="gap:10px"><span style="font-size:22px">📈</span><div><b>XP ×2</b> sur tes trajets, conquêtes et publications</div></div>
+    <div class="row" style="gap:10px"><span style="font-size:22px">📊</span><div>Statistiques de trajets détaillées</div></div>
+  </div>
+  <button class="btn warm" id="shopSub" style="background:linear-gradient(90deg,#FFD166,#FF8A3D);color:#2A0F1F">S'ABONNER — 2,99 €/mois</button>
+  <div class="muted" id="shopNote">Le paiement sécurisé (Stripe) sera branché à la prochaine étape. Rien n'est débité pour l'instant.</div>
+  <button class="btn ghost" id="shopGoth" style="display:none;color:#FFD166">🖋️ Police gothique</button>
+  <button class="btn ghost" id="shopTest" style="display:none;color:#FFD166">🧪 Activer/désactiver BlipNav+ (admin)</button>
 </div></div>
 
 <div class="overlay" id="ovAdmin" style="align-items:flex-start"><div class="sheet">
@@ -1451,9 +1471,10 @@ function pickAvatar() {
 function renderProfile() {
   if ($('pfAvatar')) $('pfAvatar').innerHTML = avatarImg(PRO.avatar, PRO.name);
   if ($('openAdminBtn')) $('openAdminBtn').style.display = isAdmin ? 'block' : 'none';
+  if ($('pfName')) $('pfName').classList.toggle('goth', !!(PRO.goth && isPlus()));
   if ($('pfBio') && document.activeElement !== $('pfBio')) $('pfBio').value = PRO.bio || '';
   const x = xp(), l = lvlOf(x), a = xpFor(l), b = xpFor(l + 1);
-  $('pfLvl').textContent = 'NIV ' + l + ' · ' + displayTitle(); $('pfXp').textContent = x + ' XP';
+  $('pfLvl').innerHTML = 'NIV ' + l + (isPlus() ? ' · <span style="color:#FFD166">👑 Membre+</span>' : '') + ' · ' + esc(displayTitle()); $('pfXp').textContent = x + ' XP';
   $('pfBar').style.width = Math.round((x - a) / (b - a) * 100) + '%';
   $('pfNext').textContent = `${b - x} XP avant le niveau ${l + 1} · 10 XP par km, + les points des monuments`;
   $('pfName').value = PRO.name || '';
@@ -1559,6 +1580,19 @@ function renderGarage() {
 }
 $('openGarage').onclick = () => { renderGarage(); $('ovGarage').classList.add('on'); };
 $('openTerr').onclick = () => { $('ovTerr').classList.add('on'); renderTerr(); terrSync(); };
+const isPlus = () => !!PRO.plus;
+function renderShop() {
+  $('shopStatus').innerHTML = isPlus() ? '<div style="font-size:30px">👑</div><b style="color:#FFD166">Tu es Membre BlipNav+</b><div class="muted">Merci de soutenir l\'appli !</div>' : '<div class="muted">Passe Membre+ pour débloquer les avantages ci-dessous.</div>';
+  $('shopSub').style.display = isPlus() ? 'none' : 'block';
+  $('shopGoth').style.display = isPlus() ? 'block' : 'none';
+  $('shopGoth').textContent = PRO.goth ? '🖋️ Police gothique : activée' : '🖋️ Police gothique : désactivée';
+  $('shopTest').style.display = isAdmin ? 'block' : 'none';
+  $('shopTest').textContent = isPlus() ? '🧪 Désactiver BlipNav+ (admin)' : '🧪 Activer BlipNav+ (admin)';
+}
+$('openShop').onclick = () => { $('ovShop').classList.add('on'); renderShop(); };
+$('shopSub').onclick = () => notif('💳', 'Paiement bientôt disponible', 'On branche Stripe à la prochaine étape — rien n\'est débité.', '#FFD166', false);
+$('shopTest').onclick = () => { PRO.plus = !PRO.plus; savePro(); renderShop(); renderProfile(); toast(PRO.plus ? 'BlipNav+ activé ✨' : 'BlipNav+ désactivé'); };
+$('shopGoth').onclick = () => { PRO.goth = !PRO.goth; savePro(); renderShop(); renderProfile(); toast(PRO.goth ? 'Police gothique activée 🖋️' : 'Police gothique désactivée'); };
 $('openAdminBtn').onclick = () => { if (isAdmin) openAdmin(); else { const c = prompt('Code administrateur :'); if (c && c.replace(/\s+/g,'') === ADMIN_CODE) openAdmin(); else if (c) toast('Code incorrect.'); } };
 
 // ================= Caisses de butin =================
@@ -1771,7 +1805,7 @@ window.openUserFeed = async function openUserFeed(id, name) {
   let posts = []; try { posts = (await SB.feedBy(id)).map(sbMap); } catch {}
   if (!posts.length) { $('ufList').innerHTML = '<div class="muted" style="text-align:center;padding:40px 16px">🔒 Aucune publication publique.<br>Ce joueur n\'a rien partagé, ou son compte est privé.</div>'; return; }
   $('ufList').innerHTML = posts.map(p => `<div style="background:rgba(255,255,255,.06);border-radius:20px;overflow:hidden">
-    <div style="display:flex;align-items:center;gap:8px;padding:10px 12px"><div style="width:34px;height:34px;border-radius:50%;overflow:hidden;background:var(--route);display:flex;align-items:center;justify-content:center;font-weight:800;color:#2A0F1F">${avatarImg(p.avatar, p.by)}</div><div style="flex:1;min-width:0"><div style="font-weight:800">${esc(p.by)}</div><div class="muted" style="font-size:12px">${p.place ? esc(p.place) + ' · ' : ''}${timeAgo(p.ts)}</div></div></div>
+    <div style="display:flex;align-items:center;gap:8px;padding:10px 12px"><div style="width:34px;height:34px;border-radius:50%;overflow:hidden;background:var(--route);display:flex;align-items:center;justify-content:center;font-weight:800;color:#2A0F1F">${avatarImg(p.avatar, p.by)}</div><div style="flex:1;min-width:0"><div style="font-weight:800" class="${p.goth ? 'goth' : ''}">${esc(p.by)}${p.plus ? ' <span class="plus-crown">👑</span>' : ''}</div><div class="muted" style="font-size:12px">${p.place ? esc(p.place) + ' · ' : ''}${timeAgo(p.ts)}</div></div></div>
     ${p.kind === 'video' ? `<video src="${p.url}" playsinline controls loop style="width:100%;display:block;background:#000"></video>` : `<img src="${p.url}" loading="lazy" style="width:100%;display:block">`}
     ${p.caption ? `<div style="padding:10px 12px;font-weight:600">${esc(p.caption)}</div>` : ''}
     <div class="row" style="padding:8px 12px 12px;gap:16px"><span style="font:800 15px Inter">❤️ ${p.likes || 0}</span>${p.km ? `<span class="muted" style="margin-left:auto">${p.km.toString().replace('.', ',')} km</span>` : ''}</div>
@@ -2909,7 +2943,7 @@ const SB = (() => {
     async terrSet(row) { try { await fetch(base + '/rest/v1/territory', { method: 'POST', headers: { ...h, Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify(row) }); } catch {} },
   };
 })();
-const sbMap = r => ({ id: r.id, remote: true, kind: r.media_kind === 'video' ? 'video' : 'photo', url: r.media_url, caption: r.caption || '', place: r.place || '', km: r.km || 0, by: r.author || 'Anonyme', avatar: r.avatar || '', ts: new Date(r.created_at).getTime(), likes: r.likes || 0, liked: likedSet.has(r.id), mine: r.author_id === Live.id, comments: [] });
+const sbMap = r => ({ id: r.id, remote: true, kind: r.media_kind === 'video' ? 'video' : 'photo', url: r.media_url, caption: r.caption || '', place: r.place || '', km: r.km || 0, by: r.author || 'Anonyme', avatar: r.avatar || '', ts: new Date(r.created_at).getTime(), likes: r.likes || 0, liked: likedSet.has(r.id), mine: r.author_id === Live.id, plus: !!r.plus, goth: !!r.goth, comments: [] });
 const KEY = { tomtom: () => S.tomtomKey || CFG.tomtom, windy: () => S.windyKey || CFG.windy };
 
 // ================= Territoires (crew + solo) =================
@@ -3971,7 +4005,7 @@ $('postSend').onclick = async () => {
     notif('⏳', 'Story en cours…', 'Envoi de ta story', 'var(--route)', false);
     try {
       const url = await SB.upload(blob, kind === 'video' ? 'mp4' : 'jpg');
-      await SB.add({ kind: 'story', author_id: Live.id, author: PRO.name || 'Anonyme', avatar: PRO.avatar || '', media_url: url, media_kind: kind === 'video' ? 'video' : 'photo', caption: cap, place, expires_at: new Date(Date.now() + 864e5).toISOString() });
+      await SB.add({ kind: 'story', author_id: Live.id, author: PRO.name || 'Anonyme', avatar: PRO.avatar || '', media_url: url, media_kind: kind === 'video' ? 'video' : 'photo', caption: cap, place, plus: isPlus(), goth: !!(PRO.goth && isPlus()), expires_at: new Date(Date.now() + 864e5).toISOString() });
       PRO.bonus = (PRO.bonus || 0) + 5; savePro(); refreshLevel();
       notif('📱', 'Story publiée !', 'Visible 24 h par tout le monde · +5 XP', 'var(--route)');
     } catch (e) { notif('📵', 'Story échouée', 'Erreur : ' + (e && e.message || e), '#E8A13A', false); }
@@ -3986,7 +4020,7 @@ $('postSend').onclick = async () => {
     notif('⏳', 'Publication en cours…', 'Envoi de ta photo au fil partagé', 'var(--route)', false);
     try {
       const url = await SB.upload(blob, kind === 'video' ? 'mp4' : 'jpg');
-      const row = await SB.add({ kind: 'post', author_id: Live.id, author: PRO.name || 'Anonyme', avatar: PRO.avatar || '', media_url: url, media_kind: kind === 'video' ? 'video' : 'photo', caption: cap, place, km: +(trip.km || 0).toFixed(1) });
+      const row = await SB.add({ kind: 'post', author_id: Live.id, author: PRO.name || 'Anonyme', avatar: PRO.avatar || '', media_url: url, media_kind: kind === 'video' ? 'video' : 'photo', caption: cap, place, km: +(trip.km || 0).toFixed(1), plus: isPlus(), goth: !!(PRO.goth && isPlus()) });
       if (row && row.id) { lp.sbId = row.id; await DB.put(lp); }
       notif('🌍', 'Publié sur le fil', 'Tout le monde peut le voir · +10 XP', 'var(--route)');
     } catch (e) { notif('📵', 'Partage en ligne échoué', 'Erreur : ' + (e && e.message || e) + ' — visible en local.', '#E8A13A', false); console.log('SB publish err', e); }
