@@ -139,6 +139,12 @@ body.inCall #pip.has{display:flex}
   background:linear-gradient(var(--route),var(--route)) top left/36px 4px no-repeat,linear-gradient(var(--route),var(--route)) top left/4px 36px no-repeat,linear-gradient(var(--route),var(--route)) top right/36px 4px no-repeat,linear-gradient(var(--route),var(--route)) top right/4px 36px no-repeat,linear-gradient(var(--route),var(--route)) bottom left/36px 4px no-repeat,linear-gradient(var(--route),var(--route)) bottom left/4px 36px no-repeat,linear-gradient(var(--route),var(--route)) bottom right/36px 4px no-repeat,linear-gradient(var(--route),var(--route)) bottom right/4px 36px no-repeat}
 #scanFx .ln{position:absolute;left:12%;right:12%;height:3px;background:var(--route);box-shadow:0 0 18px var(--route);animation:scanln 1.1s ease-in-out infinite alternate;top:26%}
 @keyframes scanln{to{top:66%}}
+#scanFx .br{animation:scanpulse 1.1s ease-in-out infinite}
+#scanFx .glow{position:absolute;left:12%;right:12%;top:26%;bottom:34%;border-radius:14px;pointer-events:none;mix-blend-mode:screen;
+  box-shadow:inset 0 0 44px var(--route),0 0 34px var(--route);
+  background:repeating-linear-gradient(0deg,transparent 0 21px,rgba(46,242,208,.10) 21px 22px),repeating-linear-gradient(90deg,transparent 0 21px,rgba(46,242,208,.10) 21px 22px);
+  animation:scanpulse 1.1s ease-in-out infinite}
+@keyframes scanpulse{0%,100%{filter:drop-shadow(0 0 4px var(--route));opacity:.8}50%{filter:drop-shadow(0 0 18px var(--route)) drop-shadow(0 0 30px var(--route));opacity:1}}
 #scanFx .tx{position:absolute;left:0;right:0;top:calc(26% - 40px);text-align:center;font:400 16px Bungee,system-ui;color:#fff;text-shadow:0 2px 8px #000}
 .statbar{height:10px;border-radius:5px;background:rgba(255,255,255,.12);overflow:hidden}.statbar i{display:block;height:100%;background:linear-gradient(90deg,var(--route),var(--warm))}
 #camBar{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 150px);transform:translateX(-50%);z-index:800;display:none;flex-direction:row;gap:10px;align-items:flex-start}
@@ -414,9 +420,14 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
 <div class="overlay" id="ovPlayer"><div class="sheet pn" style="align-items:center;text-align:center">
   <div id="plCar"></div><div class="d" id="plName" style="font-size:24px"></div><div class="muted" id="plSub"></div>
   <div id="plActions" style="display:flex;flex-direction:column;gap:8px;width:100%"></div>
+  <button class="btn warm" id="plFeed" style="width:100%">📸 VOIR SON FIL</button>
   <button class="btn ghost" id="plBlock" style="width:100%;color:#FF8A8A">BLOQUER</button>
   <button class="btn ghost" data-close="ovPlayer" style="width:100%">FERMER</button>
   <div class="muted">Ne partage jamais ton adresse ni d'infos perso avec un inconnu.</div>
+</div></div>
+<div class="overlay" id="ovUserFeed" style="padding:0;align-items:stretch"><div style="width:100%;max-width:520px;margin:0 auto;display:flex;flex-direction:column;height:100%">
+  <div class="row" style="justify-content:space-between;align-items:center;padding:14px 16px"><div class="d" id="ufName" style="font-size:22px">Fil</div><button class="icon-btn" data-close="ovUserFeed" aria-label="Fermer">✕</button></div>
+  <div id="ufList" style="flex:1;overflow-y:auto;padding:0 12px 24px;display:flex;flex-direction:column;gap:14px"></div>
 </div></div>
 <div class="overlay" id="ovReq" style="z-index:950"><div class="sheet pn" style="align-items:center;text-align:center">
   <div id="rqCar"></div><div class="d" id="rqName" style="font-size:22px"></div><div id="rqTxt" style="font-weight:700"></div>
@@ -483,7 +494,7 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
   <button class="btn" id="liveLeave" style="position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 24px);transform:translateX(-50%);width:auto;padding:0 20px">QUITTER</button>
 </div></div>
 <div id="notifs" aria-live="polite"></div>
-<div id="scanFx"><div class="tx">ANALYSE DU VÉHICULE…</div><div class="br"></div><div class="ln"></div></div>
+<div id="scanFx"><div class="tx">ANALYSE DU VÉHICULE…</div><div class="glow"></div><div class="br"></div><div class="ln"></div></div>
 <div id="camBar">
   <div class="camCtl"><button id="camScan" aria-label="Scanner un véhicule" style="border-color:var(--route)">🔍</button><span>Scan</span></div>
   <div class="camCtl"><button id="camDual" aria-label="Double caméra">🤳</button><span>Double</span></div>
@@ -1705,7 +1716,22 @@ function openPlayer(id) {
   $('plName').textContent = b.n; $('plSub').textContent = (f ? 'Ton ami · ' : '') + `Niveau ${b.lvl}`;
   playerActions(id, b, o?.d);
   $('plBlock').onclick = () => { block(id); $('ovPlayer').classList.remove('on'); };
+  $('plFeed').onclick = () => openUserFeed(id, b.n);
   $('ovPlayer').classList.add('on');
+}
+window.openUserFeed = async function openUserFeed(id, name) {
+  $('ufName').textContent = 'Fil de ' + (name || 'ce joueur');
+  $('ufList').innerHTML = '<div class="muted" style="text-align:center;padding:30px">Chargement…</div>';
+  $('ovUserFeed').classList.add('on');
+  if (!SB.on) { $('ufList').innerHTML = '<div class="muted" style="text-align:center;padding:30px">Le fil partagé n\'est pas disponible.</div>'; return; }
+  let posts = []; try { posts = (await SB.feedBy(id)).map(sbMap); } catch {}
+  if (!posts.length) { $('ufList').innerHTML = '<div class="muted" style="text-align:center;padding:40px 16px">🔒 Aucune publication publique.<br>Ce joueur n\'a rien partagé, ou son compte est privé.</div>'; return; }
+  $('ufList').innerHTML = posts.map(p => `<div style="background:rgba(255,255,255,.06);border-radius:20px;overflow:hidden">
+    <div style="display:flex;align-items:center;gap:8px;padding:10px 12px"><div style="width:34px;height:34px;border-radius:50%;overflow:hidden;background:var(--route);display:flex;align-items:center;justify-content:center;font-weight:800;color:#2A0F1F">${avatarImg(p.avatar, p.by)}</div><div style="flex:1;min-width:0"><div style="font-weight:800">${esc(p.by)}</div><div class="muted" style="font-size:12px">${p.place ? esc(p.place) + ' · ' : ''}${timeAgo(p.ts)}</div></div></div>
+    ${p.kind === 'video' ? `<video src="${p.url}" playsinline controls loop style="width:100%;display:block;background:#000"></video>` : `<img src="${p.url}" loading="lazy" style="width:100%;display:block">`}
+    ${p.caption ? `<div style="padding:10px 12px;font-weight:600">${esc(p.caption)}</div>` : ''}
+    <div class="row" style="padding:8px 12px 12px;gap:16px"><span style="font:800 15px Inter">❤️ ${p.likes || 0}</span>${p.km ? `<span class="muted" style="margin-left:auto">${p.km.toString().replace('.', ',')} km</span>` : ''}</div>
+  </div>`).join('');
 }
 function block(id) {
   if (!S.blocked.includes(id)) S.blocked.push(id); saveS();
@@ -2534,7 +2560,7 @@ async function scanVehicle() {
   if (!cam.stream) { await camOpen(); if (!cam.stream) return; await new Promise(r => setTimeout(r, 800)); } if ($('scanFx').classList.contains('on')) return;
   const v = $('camVid'), cv = document.createElement('canvas'), vw = v.videoWidth, vh = v.videoHeight; if (!vw) return;
   const side = Math.min(vw, vh) * .8; cv.width = cv.height = 320; cv.getContext('2d').drawImage(v, (vw - side) / 2, (vh - side) / 2, side, side, 0, 0, 320, 320);
-  $('scanFx').classList.add('on'); FX.buzz(40);
+  $('scanFx').classList.add('on'); FX.buzz([30, 50, 30, 50, 90]); navigator.vibrate && navigator.vibrate([30, 50, 30, 50, 90]);
   const tStart = Date.now(); let res = null, err = false;
   const big = document.createElement('canvas'); big.width = vw; big.height = vh; big.getContext('2d').drawImage(v, 0, 0);
   const gP = S.geminiKey ? geminiCar(big) : CFG.scanProxy ? proxyCar(big) : Promise.resolve(null);
@@ -2685,6 +2711,7 @@ const SB = (() => {
     async like(id) { try { await fetch(base + '/rest/v1/rpc/increment_likes', { method: 'POST', headers: h, body: JSON.stringify({ pid: id }) }); } catch {} },
     async comments(pid) { const r = await fetch(base + '/rest/v1/comments?post_id=eq.' + pid + '&order=created_at.asc&limit=100', { headers: h }); return r.ok ? r.json() : []; },
     async addComment(pid, author, text) { try { await fetch(base + '/rest/v1/comments', { method: 'POST', headers: h, body: JSON.stringify({ post_id: pid, author, text }) }); } catch {} },
+    async feedBy(author) { const r = await fetch(base + '/rest/v1/posts?author_id=eq.' + encodeURIComponent(author) + '&kind=eq.post&order=created_at.desc&limit=40', { headers: h }); return r.ok ? r.json() : []; },
     async terrAll() { const r = await fetch(base + '/rest/v1/territory?order=updated_at.desc&limit=400', { headers: h }); return r.ok ? r.json() : []; },
     async terrSet(row) { try { await fetch(base + '/rest/v1/territory', { method: 'POST', headers: { ...h, Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify(row) }); } catch {} },
   };
