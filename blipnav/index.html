@@ -1596,7 +1596,30 @@ function renderShop() {
   $('shopTest').textContent = isPlus() ? '🧪 Désactiver BlipNav+ (admin)' : '🧪 Activer BlipNav+ (admin)';
 }
 $('openShop').onclick = () => { $('ovShop').classList.add('on'); renderShop(); };
-$('shopSub').onclick = () => notif('💳', 'Paiement bientôt disponible', 'On branche Stripe à la prochaine étape — rien n\'est débité.', '#FFD166', false);
+$('shopSub').onclick = async () => {
+  const pay = CFG.stripe && CFG.stripe.pay;
+  if (!pay) return notif('💳', 'Paiement bientôt disponible', 'Le worker Stripe n\'est pas encore branché.', '#FFD166', false);
+  try {
+    toast('Ouverture du paiement sécurisé…');
+    const r = await fetch(pay.replace(/\/$/, '') + '/checkout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uid: Live.id }) });
+    const j = await r.json(); if (j.url) location.href = j.url; else notif('💳', 'Paiement indisponible', j.error || 'Réessaie plus tard.', '#FF5F6D', false);
+  } catch (e) { notif('💳', 'Paiement indisponible', 'Vérifie ta connexion.', '#FF5F6D', false); }
+};
+// Déblocage automatique après paiement + vérification abonnement
+async function checkSub() {
+  if (!SB.on) return;
+  try {
+    const u = new URL(location.href), sid = u.searchParams.get('sid');
+    if (u.searchParams.get('paid') && sid && CFG.stripe.pay) {
+      const r = await fetch(CFG.stripe.pay.replace(/\/$/, '') + '/verify?sid=' + encodeURIComponent(sid));
+      const j = await r.json();
+      if (j.paid) { PRO.plus = true; savePro(); await SB.addSub(j.uid || Live.id); notif('👑', 'Bienvenue dans BlipNav+ !', 'Ton abonnement est actif. Merci !', '#FFD166'); }
+      history.replaceState(null, '', location.pathname);
+    }
+    if (await SB.isSub(Live.id)) { if (!PRO.plus) { PRO.plus = true; savePro(); } }
+  } catch {}
+}
+setTimeout(checkSub, 4000);
 $('shopTest').onclick = () => { PRO.plus = !PRO.plus; savePro(); renderShop(); renderProfile(); toast(PRO.plus ? 'BlipNav+ activé ✨' : 'BlipNav+ désactivé'); };
 $('shopGoth').onclick = () => { PRO.goth = !PRO.goth; savePro(); renderShop(); renderProfile(); toast(PRO.goth ? 'Police gothique activée 🖋️' : 'Police gothique désactivée'); };
 $('openAdminBtn').onclick = () => { if (isAdmin) openAdmin(); else { const c = prompt('Code administrateur :'); if (c && c.replace(/\s+/g,'') === ADMIN_CODE) openAdmin(); else if (c) toast('Code incorrect.'); } };
@@ -2917,7 +2940,7 @@ const FX = (() => {
 // ================= Clés partagées (pour tous les utilisateurs) =================
 // TomTom et Windy : clés publiques prévues pour le web, limitées au domaine socrate78.github.io.
 // Le scanner passe par un relais Cloudflare qui garde la clé Google secrète (jamais dans ce code).
-const CFG = { tomtom: 'uBk1YpjqrdQzWAaVzHmVdpV1C3CzqGiz', windy: 'wylCoBfApyUZCU7KVbUuIhveoOhYCgA0', scanProxy: 'https://lively-mountain-f4e7.madani-sofian.workers.dev', supabase: { url: 'https://paliixjadecnlspfcvjo.supabase.co', key: 'sb_publishable_2jpjNGR8QSJzboC5ZWCYBQ_2sk2U6ha' } };
+const CFG = { tomtom: 'uBk1YpjqrdQzWAaVzHmVdpV1C3CzqGiz', windy: 'wylCoBfApyUZCU7KVbUuIhveoOhYCgA0', scanProxy: 'https://lively-mountain-f4e7.madani-sofian.workers.dev', supabase: { url: 'https://paliixjadecnlspfcvjo.supabase.co', key: 'sb_publishable_2jpjNGR8QSJzboC5ZWCYBQ_2sk2U6ha' }, stripe: { pk: 'pk_test_51UnP8DRq10d24ZxLgONrtW4hPZSQbimaaZ2eLUtZdfAyrpky7DP7szY3karFqb9JR7hdsVzzVcYru985Z2fXxKPQ00qjO7gDuc', pay: '' } };
 // Fil partagé entre tous les utilisateurs (Supabase, gratuit). REST direct, sans librairie.
 const likedSet = new Set(store.get('bn.liked', []));
 const saveLiked = () => store.set('bn.liked', [...likedSet]);
@@ -2940,6 +2963,8 @@ const SB = (() => {
     async addComment(pid, author, text) { try { await fetch(base + '/rest/v1/comments', { method: 'POST', headers: h, body: JSON.stringify({ post_id: pid, author, text }) }); } catch {} },
     async feedBy(author) { const r = await fetch(base + '/rest/v1/posts?author_id=eq.' + encodeURIComponent(author) + '&kind=eq.post&order=created_at.desc&limit=40', { headers: h }); return r.ok ? r.json() : []; },
     async stories() { const r = await fetch(base + '/rest/v1/posts?kind=eq.story&expires_at=gt.' + new Date().toISOString() + '&order=created_at.asc&limit=200', { headers: h }); return r.ok ? r.json() : []; },
+    async isSub(uid) { const r = await fetch(base + '/rest/v1/subscribers?uid=eq.' + encodeURIComponent(uid) + '&select=uid', { headers: h }); return r.ok ? (await r.json()).length > 0 : false; },
+    async addSub(uid) { try { await fetch(base + '/rest/v1/subscribers', { method: 'POST', headers: { ...h, Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify({ uid }) }); } catch {} },
     async banList() { const r = await fetch(base + '/rest/v1/banned?select=id', { headers: h }); return r.ok ? (await r.json()).map(x => x.id) : []; },
     async ban(id, name) { try { await fetch(base + '/rest/v1/banned', { method: 'POST', headers: { ...h, Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify({ id, name }) }); } catch {} },
     async unban(id) { try { await fetch(base + '/rest/v1/banned?id=eq.' + encodeURIComponent(id), { method: 'DELETE', headers: h }); } catch {} },
