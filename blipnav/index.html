@@ -1317,7 +1317,7 @@ function openFull() {
   }
   followCam = true;
   setTimeout(() => { fmap.resize(); if (pos) fmap.jumpTo({ center: [pos.longitude, pos.latitude] }); }, 30);
-  renderChips(); drawPOIs(); drawRoute(); drawMeFull(); drawCar(); drawCrates(); drawEventsFull(); drawMeetsFull();
+  renderChips(); drawPOIs(); drawRoute(); drawMeFull(); drawCar(); drawCrates(); drawEventsFull(); drawMeetsFull(); drawCheckpoints(); drawCapsules();
   for (const [oid, o] of others) if (!o.mf && o.d) { o.mf = htmlMarker(otherHTML(o.d, fmap.getBearing()), [+o.d.lng, +o.d.lat]).addTo(fmap); o.mf.getElement().addEventListener('click', e => { e.stopPropagation(); openPlayer(oid); }); }
 }
 let followCam = true;
@@ -3845,7 +3845,7 @@ function onPos(p) {
   if (near) { $('zoneD').textContent = '~' + fmtD(Math.max(100, Math.ceil(near.d / 100) * 100)); if (!alerted.has(near.id)) { alerted.add(near.id); FX.zone(); setTimeout(() => say(line('zone')), 650); } }
   // itinéraire
   if (route) { if (offRoute() && Date.now() - lastRoute > 8000) calcRoute(); else if (Date.now() - lastRoute > 60000) calcRoute(); }
-  updateNav(); checkMonument(); drawMeFull(); trackMove(); terrTick(); checkCapsules(); checkDaily(); checkCrates(); liveTick(); checkEvents(); ecoTick(); loadWx();
+  updateNav(); checkMonument(); drawMeFull(); trackMove(); terrTick(); checkCapsules(); checkCheckpoints(); checkDaily(); checkCrates(); liveTick(); checkEvents(); ecoTick(); loadWx();
   if (!drawCrates.done) { drawCrates.done = true; drawCrates(); }
 }
 let lastKmh = 0;
@@ -4012,6 +4012,39 @@ const timeAgo = t => { const s = (Date.now() - t) / 1000; return s < 60 ? 'à l\
 function feedPrivUI() { if (!$('feedPriv')) return; const p = S.feedPrivate; $('feedPriv').textContent = p ? '🔒' : '🌐'; $('feedPriv').title = p ? 'Compte privé' : 'Compte public'; }
 $('feedPriv') && ($('feedPriv').onclick = () => { S.feedPrivate = !S.feedPrivate; saveS(); feedPrivUI(); renderFeed(); notif(S.feedPrivate ? '🔒' : '🌐', S.feedPrivate ? 'Compte privé' : 'Compte public', S.feedPrivate ? 'Seuls tes amis verront tes publications' : 'Tout le monde peut voir tes publications', 'var(--route)', false); });
 $('openFeed').onclick = () => { $('ovFeed').classList.add('on'); feedPrivUI(); renderFeed(); renderStories(); renderLives(); setTimeout(renderLives, 1200); setTimeout(renderLives, 3000); };
+
+// ================= Checkpoints de ville (collectibles) =================
+let cpSeen = new Set(store.get('bn.cp', []));
+const CPG = 0.008; // ~800 m
+function cpHash(a, b) { let h = (a * 73856093) ^ (b * 19349663); h = (h ^ (h >>> 13)) >>> 0; return h; }
+function cpAround(lat, lng) {
+  const cx = Math.floor(lat / CPG), cy = Math.floor(lng / CPG), out = [];
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+    const a = cx + i, b = cy + j, h = cpHash(a, b);
+    if (h % 3 !== 0) continue;
+    const la = (a + (h % 83) / 83) * CPG, lo = (b + ((h >> 7) % 79) / 79) * CPG;
+    out.push({ id: a + ':' + b, lat: la, lng: lo, rare: (h % 11 === 0) });
+  }
+  return out;
+}
+function drawCheckpoints() {
+  if (!fmap || !pos) return; marks.cp = marks.cp || {};
+  const near = cpAround(pos.latitude, pos.longitude).filter(c => !cpSeen.has(c.id)); const live = new Set(near.map(c => c.id));
+  for (const c of near) if (!marks.cp[c.id]) { try { marks.cp[c.id] = htmlMarker(`<div style="font-size:24px;filter:drop-shadow(0 2px 4px #000)">${c.rare ? '💎' : '⭐'}</div>`, [c.lng, c.lat]).addTo(fmap); } catch {} }
+  for (const id in marks.cp) if (!live.has(id)) { marks.cp[id].remove(); delete marks.cp[id]; }
+}
+function checkCheckpoints() {
+  if (!pos) return;
+  for (const c of cpAround(pos.latitude, pos.longitude)) {
+    if (cpSeen.has(c.id)) continue;
+    if (dist(pos.latitude, pos.longitude, c.lat, c.lng) < 55) {
+      cpSeen.add(c.id); store.set('bn.cp', [...cpSeen].slice(-2000));
+      const xp = c.rare ? 50 : 20; PRO.bonus = (PRO.bonus || 0) + xp; PRO.cp = (PRO.cp || 0) + 1; savePro(); refreshLevel();
+      FX.zone(); notif(c.rare ? '💎' : '⭐', c.rare ? 'Checkpoint RARE !' : 'Checkpoint trouvé !', 'Point secret découvert · +' + xp + ' XP', c.rare ? '#B04CFF' : 'var(--warm)');
+      drawCheckpoints(); break;
+    }
+  }
+}
 
 // ================= Capsules géolocalisées =================
 let capsules = [], seenCaps = new Set(store.get('bn.seencaps', []));
