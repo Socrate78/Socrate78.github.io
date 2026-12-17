@@ -218,6 +218,7 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
 </div>
 
 <div id="hud">
+  <button id="onlineChip" style="position:absolute;top:calc(env(safe-area-inset-top) + 8px);left:50%;transform:translateX(-50%);z-index:6;background:rgba(10,8,20,.72);color:#fff;border:1px solid rgba(61,220,132,.4);border-radius:999px;padding:5px 12px;font:800 12px Inter;backdrop-filter:blur(6px)">🟢 1 en ligne</button>
   <div class="pn row" id="nav">
     <div id="navIco" style="width:44px;height:44px;border-radius:14px;background:var(--route);display:flex;align-items:center;justify-content:center;flex:none"></div>
     <div style="flex:1;min-width:0">
@@ -339,6 +340,15 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
   <b>Classement des territoires autour de toi</b>
   <div id="terrBoard"></div>
   <button class="btn warm" data-close="ovTerr">FERMER</button>
+</div></div>
+
+<div class="overlay" id="ovAdmin" style="align-items:flex-start"><div class="sheet">
+  <div class="row" style="justify-content:space-between;align-items:center"><div class="d" style="font-size:20px">🛡️ Admin BlipNav</div><button class="icon-btn" data-close="ovAdmin" aria-label="Fermer">✕</button></div>
+  <div class="pn" style="text-align:center"><div class="muted">Connectés en ce moment</div><div class="d" id="admCount" style="font-size:40px;color:var(--route)">1</div></div>
+  <b>Utilisateurs en ligne</b>
+  <div id="admList" style="max-height:50vh;overflow-y:auto"></div>
+  <div class="muted">Surveillance en direct. La modération (bannir, supprimer) nécessitera le backend sécurisé — on la fera après.</div>
+  <button class="btn warm" data-close="ovAdmin">FERMER</button>
 </div></div>
 
 <div id="sideBar"><div id="sideThumb"></div></div>
@@ -1417,12 +1427,20 @@ function trackMove() {
 function avatarImg(av, name) { return av ? `<img src="${av}" style="width:100%;height:100%;object-fit:cover">` : esc((name || '?')[0].toUpperCase()); }
 function pickAvatar() {
   const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*';
-  i.onchange = () => { const f = i.files[0]; if (!f) return; const img = new Image(); img.onload = () => {
-    const c = document.createElement('canvas'); c.width = c.height = 200; const g = c.getContext('2d'); const s = Math.min(img.width, img.height);
-    g.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, 200, 200);
-    PRO.avatar = c.toDataURL('image/jpeg', .82); savePro(); renderProfile();
-    notif('🙂', 'Photo de profil mise à jour', 'Pas de contenu obscène, sinon ton compte peut être suspendu.', 'var(--route)', false);
-  }; img.src = URL.createObjectURL(f); };
+  i.style.position = 'fixed'; i.style.left = '-9999px'; document.body.appendChild(i);
+  i.onchange = async () => {
+    const f = i.files && i.files[0]; i.remove(); if (!f) return;
+    toast('Traitement de la photo…');
+    try {
+      let src, w, hh;
+      try { src = await createImageBitmap(f); w = src.width; hh = src.height; }
+      catch { src = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error('img')); im.src = URL.createObjectURL(f); }); w = src.width; hh = src.height; }
+      const c = document.createElement('canvas'); c.width = c.height = 240; const g = c.getContext('2d'); const s = Math.min(w, hh);
+      g.drawImage(src, (w - s) / 2, (hh - s) / 2, s, s, 0, 0, 240, 240);
+      PRO.avatar = c.toDataURL('image/jpeg', .85); savePro(); renderProfile();
+      notif('🙂', 'Photo de profil mise à jour', 'Évite tout contenu choquant ou obscène.', 'var(--route)', false);
+    } catch (e) { toast('Photo illisible — essaie une capture d\'écran ou une autre image.'); }
+  };
   i.click();
 }
 function renderProfile() {
@@ -1719,7 +1737,7 @@ async function addByCode() {
 $('addCodeBtn').onclick = addByCode;
 $('copyCode').onclick = async () => { const c = myCode(); if (!c) return toast("Choisis d'abord ton pseudo dans l'écran PTS."); try { await navigator.clipboard.writeText(c); toast('Code copié !'); } catch { prompt('Ton code ami :', c); } };
 $('shareCode').onclick = () => { const c = myCode(); if (!c) return toast("Choisis d'abord ton pseudo dans l'écran PTS."); location.href = `sms:&body=${encodeURIComponent(`Ajoute-moi sur BlipNav : ${c}\n${location.origin}/blipnav/`)}`; };
-function chatTopics() { return ['lv/+', ...(PRO.name ? ['fr/' + Live.id + '/+'] : []), ...(codeLook ? ['u/' + codeLook.key] : []), ...(S.chatOff && !convs.size && !Object.keys(friends).length && !copilot && !piloting && !$('ovCopilot').classList.contains('on') ? [] : ['dm/' + Live.id]), ...Object.keys(friends).map(f => 'p/' + f)]; }
+function chatTopics() { return ['lv/+', 'on/+', ...(PRO.name ? ['fr/' + Live.id + '/+'] : []), ...(codeLook ? ['u/' + codeLook.key] : []), ...(S.chatOff && !convs.size && !Object.keys(friends).length && !copilot && !piloting && !$('ovCopilot').classList.contains('on') ? [] : ['dm/' + Live.id]), ...Object.keys(friends).map(f => 'p/' + f)]; }
 async function send(id, payload) {
   await CK.ready; const c = convs.get(id) || {}, pub = c.k || friends[id]?.k || crewKey(id) || (copilot?.id === id && copilot.k) || (piloting?.id === id && piloting.k) || others.get(id)?.d?.k;
   if (!pub || !Live.connected) { toast('Pas de connexion avec ce joueur pour le moment.'); return false; }
@@ -1976,6 +1994,30 @@ let pendingFriend = {}, crewOpen = null, ncEmblem = 'bolt', ncEmblemColor = 'cor
 
 // Présence des amis (sans position) : « en ligne » quand l'appli est ouverte
 setInterval(() => { if (Object.keys(friends).length && Live.connected) Live.pub('p/' + Live.id, { on: 1, t: Date.now() }); }, 30000);
+
+// ===== Présence globale (compteur en ligne + admin) =====
+const onlineMap = {};
+function hbSend() { if (Live.connected) Live.pub('on/' + Live.id, { n: PRO.name || 'Anonyme', lvl: myLvl(), city: ($('street') && $('street').textContent || '').slice(0, 24), t: Date.now() }); }
+Live.on((topic, d) => { if (!topic.startsWith('on/')) return; const id = topic.slice(3); if (id === Live.id) return; onlineMap[id] = { n: Live.clean(d.n || 'Anonyme', 20), lvl: +d.lvl || 1, city: Live.clean(d.city || '', 24), t: +d.t || Date.now() }; });
+function onlineCount() { const now = Date.now(); for (const k in onlineMap) if (now - onlineMap[k].t > 45000) delete onlineMap[k]; return Object.keys(onlineMap).length + 1; }
+function refreshOnline() { const n = onlineCount(); const el = $('onlineChip'); if (el) el.innerHTML = '🟢 ' + n + ' en ligne'; if ($('ovAdmin') && $('ovAdmin').classList.contains('on')) renderAdmin(); }
+setTimeout(hbSend, 3000); setInterval(hbSend, 20000); setInterval(refreshOnline, 5000);
+
+// ===== Menu admin (réservé) =====
+const ADMIN_CODE = 'BLIPNAV-78';
+let isAdmin = store.get('bn.admin', false);
+function renderAdmin() {
+  const now = Date.now(), list = Object.entries(onlineMap).filter(([, v]) => now - v.t < 45000).sort((a, b) => b[1].t - a[1].t);
+  $('admCount').textContent = list.length + 1;
+  $('admList').innerHTML = `<div class="row" style="gap:10px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.1)"><span style="width:10px;height:10px;border-radius:50%;background:#3DDC84"></span><div style="flex:1"><b>${esc(PRO.name || 'Moi')} (toi)</b><div class="muted" style="font-size:12px">NIV ${myLvl()} · ${esc(($('street') && $('street').textContent) || '')}</div></div></div>` +
+    (list.length ? list.map(([id, v]) => `<div class="row" style="gap:10px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.08)"><span style="width:10px;height:10px;border-radius:50%;background:#3DDC84"></span><div style="flex:1;min-width:0"><b>${esc(v.n)}</b><div class="muted" style="font-size:12px">NIV ${v.lvl}${v.city ? ' · ' + esc(v.city) : ''} · vu il y a ${Math.round((now - v.t) / 1000)}s</div></div><code style="font-size:10px;opacity:.5">${esc(id.slice(0, 6))}</code></div>`).join('') : '<div class="muted" style="padding:16px;text-align:center">Personne d\'autre en ligne pour l\'instant.</div>');
+}
+function openAdmin() { isAdmin = true; store.set('bn.admin', true); $('ovAdmin').classList.add('on'); renderAdmin(); }
+$('onlineChip').onclick = () => { if (isAdmin) openAdmin(); else toast('🟢 ' + onlineCount() + ' pilotes en ligne'); };
+let chipHold;
+$('onlineChip').addEventListener('pointerdown', () => { chipHold = setTimeout(() => { if (isAdmin) return openAdmin(); const c = prompt('Code administrateur :'); if (c && c.trim() === ADMIN_CODE) { toast('Mode admin activé ✅'); openAdmin(); } else if (c) toast('Code incorrect.'); }, 700); });
+$('onlineChip').addEventListener('pointerup', () => clearTimeout(chipHold));
+$('onlineChip').addEventListener('pointerleave', () => clearTimeout(chipHold));
 const bootT = Date.now();
 Live.on((topic, d) => { if (!topic.startsWith('p/')) return; const id = topic.slice(2); if (friends[id]) { if (!online(id) && Date.now() - bootT > 15000 && Date.now() - (+d.t || 0) < 60000) notif('🟢', `${friends[id].n} est en ligne`, 'Touche Messages pour lui écrire.', '#3DDC84'); friends[id].seen = Date.now(); if ($('ovChats').classList.contains('on')) renderSocial(); } });
 
