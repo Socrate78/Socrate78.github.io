@@ -2642,7 +2642,7 @@ const SB = (() => {
       return base + '/storage/v1/object/public/media/' + path;
     },
     async add(row) { const r = await fetch(base + '/rest/v1/posts', { method: 'POST', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify(row) }); if (!r.ok) throw new Error('add ' + r.status); return (await r.json())[0]; },
-    async feed(kind = 'post', limit = 60) { const r = await fetch(base + '/rest/v1/posts?kind=eq.' + kind + '&order=created_at.desc&limit=' + limit, { headers: h }); return r.ok ? r.json() : []; },
+    async feed(kind = 'post', limit = 60) { const r = await fetch(base + '/rest/v1/posts?kind=eq.' + kind + '&order=created_at.desc&limit=' + limit, { headers: h }); if (!r.ok) throw new Error('feed ' + r.status + ' ' + (await r.text()).slice(0, 80)); return r.json(); },
     async like(id) { try { await fetch(base + '/rest/v1/rpc/increment_likes', { method: 'POST', headers: h, body: JSON.stringify({ pid: id }) }); } catch {} },
     async comments(pid) { const r = await fetch(base + '/rest/v1/comments?post_id=eq.' + pid + '&order=created_at.asc&limit=100', { headers: h }); return r.ok ? r.json() : []; },
     async addComment(pid, author, text) { try { await fetch(base + '/rest/v1/comments', { method: 'POST', headers: h, body: JSON.stringify({ post_id: pid, author, text }) }); } catch {} },
@@ -3508,9 +3508,12 @@ let feedCache = [];
 async function renderFeed() {
   const list = $('feedList');
   if (SB.on) {
-    let remote = []; try { remote = (await SB.feed('post')).map(sbMap); } catch {}
+    let remote = [], err = '';
+    try { remote = (await SB.feed('post')).map(sbMap); } catch (e) { err = (e && e.message) || String(e); }
     feedCache = remote;
-    $('feedBanner').innerHTML = '🌍 Fil partagé en direct' + (S.feedPrivate ? ' · 🔒 tes publications restent privées (non partagées)' : '');
+    $('feedBanner').innerHTML = err
+      ? '⚠️ Connexion au fil impossible — ' + esc(err)
+      : '🌍 Fil partagé en direct' + (S.feedPrivate ? ' · 🔒 tes publications restent privées (non partagées)' : '');
   } else {
     feedCache = (await DB.all().catch(() => [])) || [];
     feedCache.sort((a, b) => b.ts - a.ts);
