@@ -1555,7 +1555,7 @@ function renderGarage() {
 }
 $('openGarage').onclick = () => { renderGarage(); $('ovGarage').classList.add('on'); };
 $('openTerr').onclick = () => { $('ovTerr').classList.add('on'); renderTerr(); terrSync(); };
-$('openAdminBtn').onclick = () => { if (isAdmin) openAdmin(); else { const c = prompt('Code administrateur :'); if (c && c.trim() === ADMIN_CODE) openAdmin(); else if (c) toast('Code incorrect.'); } };
+$('openAdminBtn').onclick = () => { if (isAdmin) openAdmin(); else { const c = prompt('Code administrateur :'); if (c && c.replace(/\s+/g,'') === ADMIN_CODE) openAdmin(); else if (c) toast('Code incorrect.'); } };
 
 // ================= Caisses de butin =================
 function crates() {
@@ -2007,7 +2007,7 @@ function refreshOnline() { const n = onlineCount(); const el = $('onlineChip'); 
 setTimeout(hbSend, 3000); setInterval(hbSend, 20000); setInterval(refreshOnline, 5000);
 
 // ===== Menu admin (réservé) =====
-const ADMIN_CODE = 'BLIPNAV-78';
+const ADMIN_CODE = 'Victoire78';
 let isAdmin = store.get('bn.admin', false);
 function renderAdmin() {
   const now = Date.now(), list = Object.entries(onlineMap).filter(([, v]) => now - v.t < 45000).sort((a, b) => b[1].t - a[1].t);
@@ -2019,7 +2019,7 @@ function renderAdmin() {
 function openAdmin() { isAdmin = true; store.set('bn.admin', true); $('ovAdmin').classList.add('on'); renderAdmin(); }
 $('onlineChip').onclick = () => { if (isAdmin) openAdmin(); else toast('🟢 ' + onlineCount() + ' pilotes en ligne'); };
 let chipHold;
-$('onlineChip').addEventListener('pointerdown', () => { chipHold = setTimeout(() => { if (isAdmin) return openAdmin(); const c = prompt('Code administrateur :'); if (c && c.trim() === ADMIN_CODE) { toast('Mode admin activé ✅'); openAdmin(); } else if (c) toast('Code incorrect.'); }, 700); });
+$('onlineChip').addEventListener('pointerdown', () => { chipHold = setTimeout(() => { if (isAdmin) return openAdmin(); const c = prompt('Code administrateur :'); if (c && c.replace(/\s+/g,'') === ADMIN_CODE) { toast('Mode admin activé ✅'); openAdmin(); } else if (c) toast('Code incorrect.'); }, 700); });
 $('onlineChip').addEventListener('pointerup', () => clearTimeout(chipHold));
 $('onlineChip').addEventListener('pointerleave', () => clearTimeout(chipHold));
 const bootT = Date.now();
