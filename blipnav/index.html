@@ -2625,7 +2625,7 @@ const FX = (() => {
 // ================= Clés partagées (pour tous les utilisateurs) =================
 // TomTom et Windy : clés publiques prévues pour le web, limitées au domaine socrate78.github.io.
 // Le scanner passe par un relais Cloudflare qui garde la clé Google secrète (jamais dans ce code).
-const CFG = { tomtom: 'uBk1YpjqrdQzWAaVzHmVdpV1C3CzqGiz', windy: 'wylCoBfApyUZCU7KVbUuIhveoOhYCgA0', scanProxy: '', supabase: '' };
+const CFG = { tomtom: 'uBk1YpjqrdQzWAaVzHmVdpV1C3CzqGiz', windy: 'wylCoBfApyUZCU7KVbUuIhveoOhYCgA0', scanProxy: 'https://lively-mountain-f4e7.madani-sofian.workers.dev', supabase: '' };
 const KEY = { tomtom: () => S.tomtomKey || CFG.tomtom, windy: () => S.windyKey || CFG.windy };
 
 // ================= Trafic BlipNav (calculé par les joueurs, gratuit, sans clé) =================
