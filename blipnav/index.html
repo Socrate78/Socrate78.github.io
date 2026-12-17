@@ -2725,7 +2725,22 @@ function renderSpots() {
   $('spList').innerHTML = `<div class="muted" style="text-align:center">${got} / ${total} types découverts</div>` + (Object.values(by).map(x => `<div style="display:flex;gap:10px;align-items:center;background:rgba(255,255,255,.06);border-radius:14px;padding:8px"><img src="${x.img}" alt="" style="width:52px;height:52px;border-radius:10px;object-fit:cover"><div style="flex:1"><div style="font-weight:800">${esc(x.brand ? x.brand + ' · ' + x.name : x.name)}</div><div class="muted">${x.n} spot${x.n > 1 ? 's' : ''}</div></div><div class="d" style="font-size:11px;padding:4px 8px;border-radius:8px;background:${RARC[x.rar][0]}">${x.rar.toUpperCase()}</div></div>`).join('') || '<div class="muted" style="text-align:center">Aucun spot. Ouvre la caméra et touche SCAN devant un véhicule.</div>');
 }
 $('camScan').onclick = scanVehicle;
-// Effet visuel au toucher d'une icône (pop + anneau lumineux)
+// Son distinct par icône d'interface (hauteur selon le bouton)
+const UI_NOTES = [523, 587, 659, 698, 784, 880, 988, 1047];
+let uiAC = null;
+function uiSound(key) {
+  if (S.uiMute) return;
+  try {
+    const A = window.AudioContext || window.webkitAudioContext; if (!A) return;
+    uiAC = uiAC || new A(); const ac = uiAC; if (ac.state === 'suspended') ac.resume();
+    let hsh = 0; for (const c of (key || 'x')) hsh = (hsh * 31 + c.charCodeAt(0)) >>> 0;
+    const f = UI_NOTES[hsh % UI_NOTES.length];
+    const o = ac.createOscillator(), g = ac.createGain(); o.type = 'triangle'; o.frequency.value = f;
+    g.gain.setValueAtTime(.0001, ac.currentTime); g.gain.exponentialRampToValueAtTime(.09, ac.currentTime + .008); g.gain.exponentialRampToValueAtTime(.0001, ac.currentTime + .16);
+    o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + .18);
+  } catch {}
+}
+// Effet visuel + sonore au toucher d'une icône (hors commandes GPS/carte)
 document.addEventListener('pointerdown', e => {
   const btn = e.target.closest('.icon-btn, .camCtl button, .navItem button');
   if (!btn) return;
@@ -2734,6 +2749,8 @@ document.addEventListener('pointerdown', e => {
   const ring = document.createElement('div'); ring.className = 'tap-ring';
   ring.style.cssText += `;left:${r.left + r.width / 2}px;top:${r.top + r.height / 2}px;width:${d}px;height:${d}px`;
   document.body.appendChild(ring); setTimeout(() => ring.remove(), 520);
+  // Son seulement pour les icônes d'interface, pas les commandes GPS/carte
+  if (!btn.closest('#radarWrap, #nav')) uiSound(btn.id || btn.getAttribute('aria-label') || btn.textContent.trim().slice(0, 8));
 }, { passive: true });
 $('scAgain').onclick = () => { $('ovScan').classList.remove('on'); scanVehicle(); };
 $('scCol').onclick = () => { renderSpots(); $('ovScan').classList.remove('on'); $('ovSpots').classList.add('on'); };
