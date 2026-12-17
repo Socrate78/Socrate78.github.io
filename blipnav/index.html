@@ -2625,7 +2625,30 @@ const FX = (() => {
 // ================= Clés partagées (pour tous les utilisateurs) =================
 // TomTom et Windy : clés publiques prévues pour le web, limitées au domaine socrate78.github.io.
 // Le scanner passe par un relais Cloudflare qui garde la clé Google secrète (jamais dans ce code).
-const CFG = { tomtom: 'uBk1YpjqrdQzWAaVzHmVdpV1C3CzqGiz', windy: 'wylCoBfApyUZCU7KVbUuIhveoOhYCgA0', scanProxy: 'https://lively-mountain-f4e7.madani-sofian.workers.dev', supabase: '' };
+const CFG = { tomtom: 'uBk1YpjqrdQzWAaVzHmVdpV1C3CzqGiz', windy: 'wylCoBfApyUZCU7KVbUuIhveoOhYCgA0', scanProxy: 'https://lively-mountain-f4e7.madani-sofian.workers.dev', supabase: { url: 'https://paliixjadecnlspfcvjo.supabase.co', key: 'sb_publishable_2jpjNGR8QSJzboC5ZWCYBQ_2sk2U6ha' } };
+// Fil partagé entre tous les utilisateurs (Supabase, gratuit). REST direct, sans librairie.
+const likedSet = new Set(store.get('bn.liked', []));
+const saveLiked = () => store.set('bn.liked', [...likedSet]);
+const SB = (() => {
+  const c = CFG.supabase; if (!c || !c.url) return { on: false };
+  const base = c.url.replace(/\/$/, ''), key = c.key;
+  const h = { apikey: key, Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' };
+  return {
+    on: true,
+    async upload(blob, ext) {
+      const path = Live.id + '/' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5) + '.' + ext;
+      const r = await fetch(base + '/storage/v1/object/media/' + path, { method: 'POST', headers: { apikey: key, Authorization: 'Bearer ' + key, 'Content-Type': blob.type || 'application/octet-stream', 'x-upsert': 'true' }, body: blob });
+      if (!r.ok) throw new Error('upload ' + r.status);
+      return base + '/storage/v1/object/public/media/' + path;
+    },
+    async add(row) { const r = await fetch(base + '/rest/v1/posts', { method: 'POST', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify(row) }); if (!r.ok) throw new Error('add ' + r.status); return (await r.json())[0]; },
+    async feed(kind = 'post', limit = 60) { const r = await fetch(base + '/rest/v1/posts?kind=eq.' + kind + '&order=created_at.desc&limit=' + limit, { headers: h }); return r.ok ? r.json() : []; },
+    async like(id) { try { await fetch(base + '/rest/v1/rpc/increment_likes', { method: 'POST', headers: h, body: JSON.stringify({ pid: id }) }); } catch {} },
+    async comments(pid) { const r = await fetch(base + '/rest/v1/comments?post_id=eq.' + pid + '&order=created_at.asc&limit=100', { headers: h }); return r.ok ? r.json() : []; },
+    async addComment(pid, author, text) { try { await fetch(base + '/rest/v1/comments', { method: 'POST', headers: h, body: JSON.stringify({ post_id: pid, author, text }) }); } catch {} },
+  };
+})();
+const sbMap = r => ({ id: r.id, remote: true, kind: r.media_kind === 'video' ? 'video' : 'photo', url: r.media_url, caption: r.caption || '', place: r.place || '', km: r.km || 0, by: r.author || 'Anonyme', avatar: r.avatar || '', ts: new Date(r.created_at).getTime(), likes: r.likes || 0, liked: likedSet.has(r.id), mine: r.author_id === Live.id, comments: [] });
 const KEY = { tomtom: () => S.tomtomKey || CFG.tomtom, windy: () => S.windyKey || CFG.windy };
 
 // ================= Trafic BlipNav (calculé par les joueurs, gratuit, sans clé) =================
@@ -3483,32 +3506,50 @@ async function savePostLocal(blob, kind, caption, place) {
 }
 let feedCache = [];
 async function renderFeed() {
-  const list = $('feedList'); feedCache = (await DB.all().catch(() => [])) || [];
-  feedCache.sort((a, b) => b.ts - a.ts);
-  $('feedBanner').innerHTML = (S.feedPrivate ? '🔒 Compte privé : seuls tes amis verront tes publications. ' : '') + (CFG.supabase ? '' : 'Pour l\'instant, tes publications restent sur ton téléphone ; le partage arrive bientôt.');
+  const list = $('feedList');
+  if (SB.on) {
+    let remote = []; try { remote = (await SB.feed('post')).map(sbMap); } catch {}
+    feedCache = remote;
+    $('feedBanner').innerHTML = '🌍 Fil partagé en direct' + (S.feedPrivate ? ' · 🔒 tes publications restent privées (non partagées)' : '');
+  } else {
+    feedCache = (await DB.all().catch(() => [])) || [];
+    feedCache.sort((a, b) => b.ts - a.ts);
+    $('feedBanner').innerHTML = (S.feedPrivate ? '🔒 Compte privé : seuls tes amis verront tes publications. ' : '') + 'Pour l\'instant, tes publications restent sur ton téléphone ; le partage arrive bientôt.';
+  }
   if (!feedCache.length) { list.innerHTML = '<div class="muted" style="text-align:center;padding:40px 10px">Aucune publication.<br>Touche « ＋ Publier » pour partager ton premier trajet ou une photo.</div>'; return; }
   list.innerHTML = '';
   for (const p of feedCache) {
     const card = document.createElement('div'); card.style.cssText = 'background:rgba(255,255,255,.06);border-radius:20px;overflow:hidden';
-    const media = p.kind === 'video' ? `<video src="${URL.createObjectURL(p.blob)}" playsinline controls loop style="width:100%;display:block;background:#000"></video>` : `<img src="${URL.createObjectURL(p.blob)}" style="width:100%;display:block">`;
-    card.innerHTML = `<div style="display:flex;align-items:center;gap:8px;padding:10px 12px"><div style="width:34px;height:34px;border-radius:50%;overflow:hidden;background:var(--route);display:flex;align-items:center;justify-content:center;font-weight:800;color:#2A0F1F">${avatarImg(p.avatar, p.by)}</div><div style="flex:1;min-width:0"><div style="font-weight:800">${esc(p.by || 'Moi')}</div><div class="muted" style="font-size:12px">${p.place ? esc(p.place) + ' · ' : ''}${timeAgo(p.ts)}</div></div>${p.mine ? `<button class="icon-btn" data-del="${p.id}" aria-label="Supprimer" style="width:36px;height:36px">🗑️</button>` : ''}</div>
+    const src = p.remote ? p.url : URL.createObjectURL(p.blob);
+    const media = p.kind === 'video' ? `<video src="${src}" playsinline controls loop style="width:100%;display:block;background:#000"></video>` : `<img src="${src}" loading="lazy" style="width:100%;display:block">`;
+    card.innerHTML = `<div style="display:flex;align-items:center;gap:8px;padding:10px 12px"><div style="width:34px;height:34px;border-radius:50%;overflow:hidden;background:var(--route);display:flex;align-items:center;justify-content:center;font-weight:800;color:#2A0F1F">${avatarImg(p.avatar, p.by)}</div><div style="flex:1;min-width:0"><div style="font-weight:800">${esc(p.by || 'Moi')}</div><div class="muted" style="font-size:12px">${p.place ? esc(p.place) + ' · ' : ''}${timeAgo(p.ts)}</div></div>${p.mine && !p.remote ? `<button class="icon-btn" data-del="${p.id}" aria-label="Supprimer" style="width:36px;height:36px">🗑️</button>` : ''}</div>
       ${media}
       ${p.caption ? `<div style="padding:10px 12px;font-weight:600">${esc(p.caption)}</div>` : ''}
       <div class="row" style="padding:8px 12px 12px;gap:16px"><button data-like="${p.id}" style="background:none;border:0;color:${p.liked ? '#FF5F6D' : '#fff'};font:800 15px Inter,system-ui;display:flex;align-items:center;gap:6px">${p.liked ? '❤️' : '🤍'} ${p.likes || 0}</button><button data-cmt="${p.id}" style="background:none;border:0;color:#fff;font:800 15px Inter,system-ui">💬 ${(p.comments || []).length}</button>${p.km ? `<span class="muted" style="margin-left:auto">${p.km.toString().replace('.', ',')} km</span>` : ''}</div>
       <div data-cbox="${p.id}" style="display:none;padding:0 12px 12px;flex-direction:column;gap:6px"></div>`;
     list.appendChild(card);
   }
-  list.querySelectorAll('[data-like]').forEach(b => b.onclick = async () => { const p = feedCache.find(x => x.id === b.dataset.like); if (!p) return; p.liked = !p.liked; p.likes = (p.likes || 0) + (p.liked ? 1 : -1); await DB.put(p); if (p.liked) FX.msg(); renderFeed(); });
+  list.querySelectorAll('[data-like]').forEach(b => b.onclick = async () => {
+    const p = feedCache.find(x => x.id === b.dataset.like); if (!p) return;
+    if (p.remote) { if (p.liked) return; p.liked = true; p.likes = (p.likes || 0) + 1; likedSet.add(p.id); saveLiked(); FX.msg(); SB.like(p.id); renderFeed(); return; }
+    p.liked = !p.liked; p.likes = (p.likes || 0) + (p.liked ? 1 : -1); await DB.put(p); if (p.liked) FX.msg(); renderFeed();
+  });
   list.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { ask(null, 'Supprimer', 'Retirer cette publication ?', [['SUPPRIMER', async () => { await DB.del(b.dataset.del); renderFeed(); }, 'acc'], ['ANNULER', () => {}, 'ghost']]); });
   list.querySelectorAll('[data-cmt]').forEach(b => b.onclick = () => openComments(b.dataset.cmt));
 }
-function openComments(id) {
+async function openComments(id) {
   const box = document.querySelector(`[data-cbox="${id}"]`); if (!box) return;
   if (box.style.display === 'flex') { box.style.display = 'none'; return; }
-  const p = feedCache.find(x => x.id === id);
+  const p = feedCache.find(x => x.id === id); if (!p) return;
   box.style.display = 'flex';
+  if (p.remote) { try { p.comments = (await SB.comments(p.id)).map(c => ({ by: c.author, t: c.text })); } catch {} }
   box.innerHTML = (p.comments || []).map(c => `<div style="font-size:14px"><b>${esc(c.by)}</b> ${esc(c.t)}</div>`).join('') + `<div class="row" style="gap:6px"><input class="cin" placeholder="Commenter…" style="flex:1;min-height:40px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;padding:0 10px"><button class="btn warm cok" style="flex:none;width:auto;padding:0 14px;min-height:40px">OK</button></div>`;
-  const inp = box.querySelector('.cin'); box.querySelector('.cok').onclick = async () => { const t = inp.value.trim(); if (!t) return; p.comments = p.comments || []; p.comments.push({ by: PRO.name || 'Moi', t, ts: Date.now() }); await DB.put(p); renderFeed(); setTimeout(() => openComments(id), 50); };
+  const inp = box.querySelector('.cin'); box.querySelector('.cok').onclick = async () => {
+    const t = inp.value.trim(); if (!t) return; const by = PRO.name || 'Moi';
+    if (p.remote) { await SB.addComment(p.id, by, t); p.comments = [...(p.comments || []), { by, t }]; }
+    else { p.comments = p.comments || []; p.comments.push({ by, t, ts: Date.now() }); await DB.put(p); }
+    renderFeed(); setTimeout(() => openComments(id), 50);
+  };
 }
 const timeAgo = t => { const s = (Date.now() - t) / 1000; return s < 60 ? 'à l\'instant' : s < 3600 ? Math.floor(s / 60) + ' min' : s < 86400 ? Math.floor(s / 3600) + ' h' : Math.floor(s / 86400) + ' j'; };
 function feedPrivUI() { if (!$('feedPriv')) return; const p = S.feedPrivate; $('feedPriv').textContent = p ? '🔒' : '🌐'; $('feedPriv').title = p ? 'Compte privé' : 'Compte public'; }
@@ -3524,10 +3565,20 @@ $('postVideo').onclick = () => pickFile('video/*', 'video');
 $('postSend').onclick = async () => {
   if (!postBlob) return toast('Choisis d\'abord une photo ou une vidéo.');
   const place = $('postPlace').checked ? ($('street')?.textContent || '').slice(0, 40) : '';
-  await savePostLocal(postBlob, postKind, $('postCap').value.trim(), place);
+  const cap = $('postCap').value.trim(), blob = postBlob, kind = postKind;
+  await savePostLocal(blob, kind, cap, place);
   postBlob = null; $('ovPost').classList.remove('on'); $('ovClip').classList.remove('on');
   PRO.bonus = (PRO.bonus || 0) + 10; savePro(); refreshLevel();
-  notif('🚗', 'Publié sur ton fil', '+10 XP', 'var(--route)'); renderFeed();
+  // Partage sur le fil commun (sauf si compte privé)
+  if (SB.on && !S.feedPrivate) {
+    notif('⏳', 'Publication en cours…', 'Envoi de ta photo au fil partagé', 'var(--route)', false);
+    try {
+      const url = await SB.upload(blob, kind === 'video' ? 'mp4' : 'jpg');
+      await SB.add({ kind: 'post', author_id: Live.id, author: PRO.name || 'Anonyme', avatar: PRO.avatar || '', media_url: url, media_kind: kind === 'video' ? 'video' : 'photo', caption: cap, place, km: +(trip.km || 0).toFixed(1) });
+      notif('🌍', 'Publié sur le fil', 'Tout le monde peut le voir · +10 XP', 'var(--route)');
+    } catch (e) { notif('📵', 'Publié en local', 'Le partage en ligne a échoué, réessaie plus tard.', '#E8A13A', false); }
+  } else { notif('🚗', S.feedPrivate ? 'Publié (compte privé)' : 'Publié sur ton fil', '+10 XP', 'var(--route)'); }
+  renderFeed();
 };
 
 // ================= Tutoriel de bienvenue
