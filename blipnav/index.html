@@ -294,6 +294,7 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
     </div>
   </div>
   <button class="btn warm" id="openGarage">🚗 CHANGER MA VOITURE · GARAGE</button>
+  <button class="btn" id="openTerr">🏁 MES TERRITOIRES</button>
   <div class="pn" id="daily"></div>
   <div class="pn row" id="ecoBox" style="gap:12px"></div>
   <div class="row"><button class="btn" id="shareTrip">IMAGE DU TRAJET</button><button class="btn warm" id="replayTrip">REPLAY VIDÉO</button></div>
@@ -308,6 +309,19 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
   <div class="muted" style="text-align:center">Approche-toi à moins de 150 m d'un monument et prends-le en photo : 100 pts, +50 pour le premier de la journée.</div>
   <div class="grid2" id="bookGrid" style="overflow-y:auto"></div>
   <button class="btn warm" data-close="ovBook">FERMER</button>
+</div></div>
+
+<div class="overlay" id="ovTerr" style="align-items:flex-start"><div class="sheet">
+  <div class="row" style="justify-content:space-between;align-items:center"><div class="d" style="font-size:20px">🏁 Territoires</div><button class="icon-btn" data-close="ovTerr" aria-label="Fermer">✕</button></div>
+  <div class="pn" style="text-align:center">
+    <div class="muted">Ton titre</div>
+    <div class="d" id="terrTitle" style="font-size:24px;color:var(--warm)">Bleu du bitume</div>
+    <div class="muted" style="margin-top:6px">Quartiers tenus : <b id="terrMine" style="color:#fff">0</b></div>
+  </div>
+  <div class="muted">Roule dans un quartier pour l'accaparer. Un rival (crew ou solo) qui y roule plus que toi te le prend. Seul ou en crew, à toi la ville.</div>
+  <b>Classement des territoires autour de toi</b>
+  <div id="terrBoard"></div>
+  <button class="btn warm" data-close="ovTerr">FERMER</button>
 </div></div>
 
 <div id="sideBar"><div id="sideThumb"></div></div>
@@ -1190,7 +1204,7 @@ $('photoIn').onchange = e => {
   img.src = URL.createObjectURL(f);
 };
 $('openBook').onclick = () => {
-  renderProfile(); renderDaily(); renderEco();
+  terrSync(); renderProfile(); renderDaily(); renderEco();
   $('bookPts').textContent = points(); $('bookSub').textContent = `POINTS · ${caps.length} MONUMENT${caps.length > 1 ? 'S' : ''}`;
   $('bookGrid').innerHTML = caps.length ? caps.map(c => `<div><div style="height:120px;border-radius:14px;background:#2a1f3d center/cover;${c.img ? `background-image:url(${c.img})` : ''}"></div><div style="font-weight:800;font-size:13px;margin-top:6px">${esc(c.name)}</div>${c.quip ? `<div class="muted" style="font-style:italic">${esc(c.quip)}</div>` : ''}<div class="muted">${new Date(c.date).toLocaleDateString('fr-FR')} · <span style="color:var(--warm)">+${c.pts}</span></div></div>`).join('')
     : `<div class="pn" style="grid-column:1/-1;text-align:center">Aucun monument pour l'instant. Ils apparaissent en orange sur la carte.</div>`;
@@ -1367,7 +1381,7 @@ function renderProfile() {
   if ($('pfAvatar')) $('pfAvatar').innerHTML = avatarImg(PRO.avatar, PRO.name);
   if ($('pfBio') && document.activeElement !== $('pfBio')) $('pfBio').value = PRO.bio || '';
   const x = xp(), l = lvlOf(x), a = xpFor(l), b = xpFor(l + 1);
-  $('pfLvl').textContent = 'NIV ' + l; $('pfXp').textContent = x + ' XP';
+  $('pfLvl').textContent = 'NIV ' + l + ' · ' + titleOf(myTerrCount()); $('pfXp').textContent = x + ' XP';
   $('pfBar').style.width = Math.round((x - a) / (b - a) * 100) + '%';
   $('pfNext').textContent = `${b - x} XP avant le niveau ${l + 1} · 10 XP par km, + les points des monuments`;
   $('pfName').value = PRO.name || '';
@@ -1466,6 +1480,7 @@ function renderGarage() {
   $('passTrack').innerHTML = Cars.PASS.map(r => `<div class="${r.lvl <= L ? 'got' : ''}"><div class="d" style="font-size:13px;color:var(--warm)">NIV ${r.lvl}</div>${r.kind === 'car' ? Cars.carSVG(r.id, PRO.color, 48) : `<div style="width:34px;height:34px;border-radius:50%;margin:6px auto;background:${Cars.COLORS.find(c => c.id === r.id).hex}"></div>`}<div>${r.name}</div><div class="muted">${r.lvl <= L ? 'Débloqué' : 'Verrouillé'}</div></div>`).join('');
 }
 $('openGarage').onclick = () => { renderGarage(); $('ovGarage').classList.add('on'); };
+$('openTerr').onclick = () => { $('ovTerr').classList.add('on'); renderTerr(); terrSync(); };
 
 // ================= Caisses de butin =================
 function crates() {
@@ -2646,10 +2661,65 @@ const SB = (() => {
     async like(id) { try { await fetch(base + '/rest/v1/rpc/increment_likes', { method: 'POST', headers: h, body: JSON.stringify({ pid: id }) }); } catch {} },
     async comments(pid) { const r = await fetch(base + '/rest/v1/comments?post_id=eq.' + pid + '&order=created_at.asc&limit=100', { headers: h }); return r.ok ? r.json() : []; },
     async addComment(pid, author, text) { try { await fetch(base + '/rest/v1/comments', { method: 'POST', headers: h, body: JSON.stringify({ post_id: pid, author, text }) }); } catch {} },
+    async terrAll() { const r = await fetch(base + '/rest/v1/territory?order=updated_at.desc&limit=400', { headers: h }); return r.ok ? r.json() : []; },
+    async terrSet(row) { try { await fetch(base + '/rest/v1/territory', { method: 'POST', headers: { ...h, Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify(row) }); } catch {} },
   };
 })();
 const sbMap = r => ({ id: r.id, remote: true, kind: r.media_kind === 'video' ? 'video' : 'photo', url: r.media_url, caption: r.caption || '', place: r.place || '', km: r.km || 0, by: r.author || 'Anonyme', avatar: r.avatar || '', ts: new Date(r.created_at).getTime(), likes: r.likes || 0, liked: likedSet.has(r.id), mine: r.author_id === Live.id, comments: [] });
 const KEY = { tomtom: () => S.tomtomKey || CFG.tomtom, windy: () => S.windyKey || CFG.windy };
+
+// ================= Territoires (crew + solo) =================
+const hexOf = id => (Cars.COLORS.find(c => c.id === id) || {}).hex || id || '#2EF2D0';
+const TERR_SIZE = 0.01; // ~1 km : taille d'un quartier
+const tcell = (lat, lng) => Math.floor(lat / TERR_SIZE) + ':' + Math.floor(lng / TERR_SIZE);
+let myTerr = store.get('bn.terr', {}); // { cell: points de présence accumulés }
+let terrData = {};                     // { cell: row Supabase } — état partagé
+const TITLES = [[40, 'Parrain de la ville'], [20, 'Caïd'], [12, 'Baron du bitume'], [6, 'Boss du quartier'], [3, 'Chef de secteur'], [1, 'Habitué du coin'], [0, 'Bleu du bitume']];
+function titleOf(n) { return (TITLES.find(t => n >= t[0]) || TITLES[TITLES.length - 1])[1]; }
+function terrOwner() { const c = activeCrew(); return c ? { id: c.id, name: c.name, color: c.color, crew: true } : { id: Live.id, name: PRO.name || 'Solo', color: PRO.color, crew: false }; }
+function myTerrCount() { const me = terrOwner().id; return Object.values(terrData).filter(r => r.owner_id === me).length; }
+function terrGeo() {
+  return { type: 'FeatureCollection', features: Object.entries(terrData).map(([cell, o]) => {
+    const p = cell.split(':').map(Number), la = p[0] * TERR_SIZE, lo = p[1] * TERR_SIZE, s = TERR_SIZE;
+    return { type: 'Feature', properties: { color: hexOf(o.owner_color), mine: o.owner_id === terrOwner().id }, geometry: { type: 'Polygon', coordinates: [[[lo, la], [lo + s, la], [lo + s, la + s], [lo, la + s], [lo, la]]] } };
+  }) };
+}
+function terrEnsure(m) {
+  if (!m || m.getSource('terr')) return;
+  m.addSource('terr', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+  m.addLayer({ id: 'terr-fill', type: 'fill', source: 'terr', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': ['case', ['get', 'mine'], 0.3, 0.16] } });
+  m.addLayer({ id: 'terr-line', type: 'line', source: 'terr', paint: { 'line-color': ['get', 'color'], 'line-width': 2, 'line-opacity': 0.55 } });
+}
+function terrDraw() { for (const m of [rmap, fmap]) { try { terrEnsure(m); m.getSource('terr').setData(terrGeo()); } catch (e) {} } }
+async function terrSync() {
+  if (!SB.on) return;
+  try { const rows = await SB.terrAll(); terrData = {}; for (const r of rows) terrData[r.cell] = r; terrDraw(); if ($('ovTerr') && $('ovTerr').classList.contains('on')) renderTerr(); } catch (e) {}
+}
+let lastClaim = 0;
+function terrTick() {
+  if (!pos || pos.accuracy > 40) return;
+  const cell = tcell(pos.latitude, pos.longitude);
+  myTerr[cell] = (myTerr[cell] || 0) + 1;
+  clearTimeout(terrTick.sv); terrTick.sv = setTimeout(() => store.set('bn.terr', myTerr), 3000);
+  const cur = terrData[cell], me = terrOwner(), now = Date.now();
+  const canTake = !cur || cur.owner_id === me.id || myTerr[cell] > (cur.pts || 0);
+  if (canTake && myTerr[cell] >= 3 && now - lastClaim > 6000) {
+    lastClaim = now;
+    const conquered = !cur || cur.owner_id !== me.id;
+    const row = { cell, owner_id: me.id, owner_name: me.name, owner_color: me.color, is_crew: !!me.crew, pts: myTerr[cell], updated_at: new Date().toISOString() };
+    terrData[cell] = row; terrDraw();
+    if (SB.on) SB.terrSet(row);
+    if (conquered) { PRO.bonus = (PRO.bonus || 0) + 30; savePro(); refreshLevel(); FX.zone(); notif('🏁', 'Quartier conquis !', 'Tu tiens ' + myTerrCount() + ' quartier(s) · +30 XP', 'var(--route)'); say(S.lang === 'en' ? 'Area conquered!' : 'Quartier conquis !'); }
+  }
+}
+function renderTerr() {
+  const me = terrOwner();
+  const tally = {}; for (const r of Object.values(terrData)) { const k = r.owner_id; (tally[k] = tally[k] || { name: r.owner_name, color: r.owner_color, crew: r.is_crew, n: 0 }).n++; }
+  const list = Object.entries(tally).map(([id, v]) => ({ id, ...v })).sort((a, b) => b.n - a.n).slice(0, 20);
+  if ($('terrTitle')) $('terrTitle').textContent = titleOf(myTerrCount());
+  if ($('terrMine')) $('terrMine').textContent = myTerrCount();
+  if ($('terrBoard')) $('terrBoard').innerHTML = list.length ? list.map((v, i) => '<div class="row" style="gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.08)"><b style="width:22px;color:var(--warm)">' + (i + 1) + '</b><span style="width:16px;height:16px;border-radius:4px;background:' + hexOf(v.color) + '"></span><div style="flex:1;min-width:0"><div style="font-weight:800">' + esc(v.name) + (v.id === me.id ? ' (toi)' : '') + '</div><div class="muted" style="font-size:12px">' + (v.crew ? 'Crew' : 'Solo') + ' · ' + titleOf(v.n) + '</div></div><b>' + v.n + '</b></div>').join('') : '<div class="muted" style="padding:20px;text-align:center">Aucun quartier conquis. Roule dans un quartier pour le prendre !</div>';
+}
 
 // ================= Trafic BlipNav (calculé par les joueurs, gratuit, sans clé) =================
 // Chaque téléphone envoie, de façon anonyme (sans pseudo ni identifiant), sa vitesse et la limitation du tronçon.
@@ -2689,6 +2759,7 @@ function crowdDraw(m) {
   else { m.addSource('crowd', { type: 'geojson', data }); m.addLayer({ id: 'crowd', type: 'circle', source: 'crowd', paint: { 'circle-color': ['get', 'c'], 'circle-opacity': ['get', 'op'], 'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 3, 16, 8, 18, 14], 'circle-blur': .35, 'circle-stroke-width': 0 } }, m.getLayer('road-names') ? 'road-names' : undefined); }
 }
 setInterval(() => { crowdDraw(rmap); crowdDraw(fmap); crowdDirty = false; }, 4000);
+setTimeout(terrSync, 4000); setInterval(terrSync, 25000);
 
 // ================= Trafic en temps réel (TomTom) =================
 function setTraffic(m) {
@@ -3392,7 +3463,7 @@ function onPos(p) {
   if (near) { $('zoneD').textContent = '~' + fmtD(Math.max(100, Math.ceil(near.d / 100) * 100)); if (!alerted.has(near.id)) { alerted.add(near.id); FX.zone(); setTimeout(() => say(line('zone')), 650); } }
   // itinéraire
   if (route) { if (offRoute() && Date.now() - lastRoute > 8000) calcRoute(); else if (Date.now() - lastRoute > 60000) calcRoute(); }
-  updateNav(); checkMonument(); drawMeFull(); trackMove(); checkDaily(); checkCrates(); liveTick(); checkEvents(); ecoTick(); loadWx();
+  updateNav(); checkMonument(); drawMeFull(); trackMove(); terrTick(); checkDaily(); checkCrates(); liveTick(); checkEvents(); ecoTick(); loadWx();
   if (!drawCrates.done) { drawCrates.done = true; drawCrates(); }
 }
 let lastKmh = 0;
