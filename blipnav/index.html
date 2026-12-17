@@ -1554,10 +1554,16 @@ const DAILY = [['cafe', 'Passe devant un café'], ['gym', 'Passe devant une sall
 const today = () => new Date().toISOString().slice(0, 10);
 function daily() {
   if (!PRO.daily || PRO.daily.date !== today()) {
-    let h = 0; for (const c of today()) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-    PRO.daily = { date: today(), i: h % DAILY.length, done: false }; savePro();
+    let h = 0; for (const c of today() + '|' + Live.id) h = (h * 31 + c.charCodeAt(0)) >>> 0; // propre à chaque utilisateur
+    PRO.daily = { date: today(), i: h % DAILY.length, done: false, notified: false }; savePro();
   }
   return PRO.daily;
+}
+function notifyDaily() {
+  const d = daily(); if (d.notified || d.done) return;
+  d.notified = true; savePro();
+  notif('🎯', 'Ton défi du jour', DAILY[d.i][1] + ' · +150 XP', '#FFB347');
+  FX.msg();
 }
 function checkDaily() {
   const d = daily(); if (d.done || !pos) return;
@@ -1652,6 +1658,7 @@ async function checkSub() {
   } catch {}
 }
 setTimeout(checkSub, 4000);
+setTimeout(notifyDaily, 7000);
 $('shopTest').onclick = () => { PRO.plus = !PRO.plus; savePro(); renderShop(); renderProfile(); toast(PRO.plus ? 'BlipNav+ activé ✨' : 'BlipNav+ désactivé'); };
 $('shopGoth').onclick = () => { PRO.goth = !PRO.goth; savePro(); renderShop(); renderProfile(); toast(PRO.goth ? 'Police gothique activée 🖋️' : 'Police gothique désactivée'); };
 $('openAdminBtn').onclick = () => { if (isAdmin) openAdmin(); else { const c = prompt('Code administrateur :'); if (c && c.replace(/\s+/g,'') === ADMIN_CODE) openAdmin(); else if (c) toast('Code incorrect.'); } };
