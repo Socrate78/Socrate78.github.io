@@ -308,6 +308,7 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
   </div>
   <button class="btn warm" id="openGarage">🚗 CHANGER MA VOITURE · GARAGE</button>
   <button class="btn" id="openTerr">🏁 MES TERRITOIRES</button>
+  <button class="btn" id="openAdminBtn" style="display:none;border-color:#FFD166;color:#FFD166">🛡️ MENU ADMIN</button>
   <div class="pn" id="daily"></div>
   <div class="pn row" id="ecoBox" style="gap:12px"></div>
   <div class="row"><button class="btn" id="shareTrip">IMAGE DU TRAJET</button><button class="btn warm" id="replayTrip">REPLAY VIDÉO</button></div>
@@ -1445,6 +1446,7 @@ function pickAvatar() {
 }
 function renderProfile() {
   if ($('pfAvatar')) $('pfAvatar').innerHTML = avatarImg(PRO.avatar, PRO.name);
+  if ($('openAdminBtn')) $('openAdminBtn').style.display = isAdmin ? 'block' : 'none';
   if ($('pfBio') && document.activeElement !== $('pfBio')) $('pfBio').value = PRO.bio || '';
   const x = xp(), l = lvlOf(x), a = xpFor(l), b = xpFor(l + 1);
   $('pfLvl').textContent = 'NIV ' + l + ' · ' + displayTitle(); $('pfXp').textContent = x + ' XP';
@@ -1553,6 +1555,7 @@ function renderGarage() {
 }
 $('openGarage').onclick = () => { renderGarage(); $('ovGarage').classList.add('on'); };
 $('openTerr').onclick = () => { $('ovTerr').classList.add('on'); renderTerr(); terrSync(); };
+$('openAdminBtn').onclick = () => { if (isAdmin) openAdmin(); else { const c = prompt('Code administrateur :'); if (c && c.trim() === ADMIN_CODE) openAdmin(); else if (c) toast('Code incorrect.'); } };
 
 // ================= Caisses de butin =================
 function crates() {
