@@ -97,6 +97,7 @@ body.stream #streamExit{display:flex}
  #camVid{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;z-index:0;display:none;background:#000}
 #hud{z-index:1}
 body.camOn #camVid{display:block}
+body.camOn.dual #camVid2{display:block}
 body.camOn #hud{background:transparent}
 body.camOn #hud::before{content:'';position:fixed;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.35),rgba(0,0,0,0) 30%,rgba(0,0,0,0) 65%,rgba(0,0,0,.55));pointer-events:none;z-index:-1}
 #pip{position:fixed;right:10px;top:calc(env(safe-area-inset-top) + 64px);z-index:960;display:none;flex-direction:column;gap:8px}
@@ -118,7 +119,8 @@ body.inCall #pip.has{display:flex}
 .nt{display:flex;gap:10px;align-items:center;background:rgba(24,16,40,.94);border:1px solid rgba(255,255,255,.12);border-left:5px solid var(--c,#2EF2D0);border-radius:18px;padding:10px 12px;color:#fff;box-shadow:0 10px 28px rgba(0,0,0,.45);transform:translateY(-130%);transition:transform .35s cubic-bezier(.2,1.3,.4,1),opacity .3s;pointer-events:auto}
 .nt.in{transform:none}.nt.out{opacity:0;transform:translateY(-40%)}
 .nt .ic{width:38px;height:38px;border-radius:11px;background:var(--c,#2EF2D0);display:flex;align-items:center;justify-content:center;font-size:20px;flex:none}
-.nt b{display:block;font:400 13px Bungee,system-ui;letter-spacing:.02em}.nt span{font:600 13px Inter,system-ui;opacity:.9}
+.nt b{display:block;font:400 13px Bungee,system-ui;letter-spacing:.02em}.nt span{display:block;font:600 13px Inter,system-ui;opacity:.9;margin-top:1px}
+.nt .ntx{flex:none;width:30px;height:30px;border-radius:50%;border:0;background:rgba(255,255,255,.12);color:#fff;font:700 13px system-ui;display:flex;align-items:center;justify-content:center}
 #scanFx{position:fixed;inset:0;z-index:850;display:none;pointer-events:none}
 #scanFx.on{display:block}
 #scanFx .br{position:absolute;left:12%;right:12%;top:26%;bottom:34%;border:3px solid transparent;
@@ -127,13 +129,14 @@ body.inCall #pip.has{display:flex}
 @keyframes scanln{to{top:66%}}
 #scanFx .tx{position:absolute;left:0;right:0;top:calc(26% - 40px);text-align:center;font:400 16px Bungee,system-ui;color:#fff;text-shadow:0 2px 8px #000}
 .statbar{height:10px;border-radius:5px;background:rgba(255,255,255,.12);overflow:hidden}.statbar i{display:block;height:100%;background:linear-gradient(90deg,var(--route),var(--warm))}
-#camBar{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 168px);transform:translateX(-50%);z-index:800;display:none;flex-direction:row;gap:12px;align-items:center}
+#camBar{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 150px);transform:translateX(-50%);z-index:800;display:none;flex-direction:row;gap:10px;align-items:flex-start}
+.camCtl{display:flex;flex-direction:column;align-items:center;gap:4px}
+.camCtl span{font:700 10px Inter,system-ui;color:#fff;text-shadow:0 1px 3px #000}
 body.camOn #camBar{display:flex}
-#camBar button{width:54px;height:54px;border-radius:50%;border:3px solid #fff;background:rgba(18,12,32,.6);color:#fff;font:800 11px Inter,system-ui;display:flex;align-items:center;justify-content:center;flex-direction:column}
-#camRec .dot{width:22px;height:22px;border-radius:50%;background:#FF3B30}
+#camBar button{width:54px;height:54px;border-radius:50%;border:3px solid #fff;background:rgba(18,12,32,.6);color:#fff;font:800 20px Inter,system-ui;display:flex;align-items:center;justify-content:center}
+#camRec .dot{width:20px;height:20px;border-radius:50%;background:#FF3B30}
 #camRec.on .dot{border-radius:5px;width:18px;height:18px}
-#camTimer{font:800 13px Inter,system-ui;color:#fff;background:#FF3B30;border-radius:10px;padding:3px 8px;display:none}
-#camRec.on~#camTimer,#camTimer.on{display:block}
+#camTimer.rec{color:#FF6B6B}
 #clVidWrap{position:relative;width:100%;display:none;border-radius:20px;overflow:hidden;background:#000;aspect-ratio:3/4}
 #clVidWrap.on{display:block}
 #clVideo{width:100%;height:100%;object-fit:cover}
@@ -420,20 +423,28 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
 <div class="overlay" id="ovCall" style="z-index:980"><div class="sheet" style="align-items:center;text-align:center">
   <div id="clVidWrap"><video id="clVideo" playsinline autoplay muted></video><video id="clSelf" playsinline autoplay muted></video></div>
   <div id="clCar"></div><div class="d" id="clName" style="font-size:26px"></div><div id="clState" style="font-weight:700"></div>
-  <div class="row" style="width:100%"><button class="btn ghost" id="clCam" style="display:none;color:#fff;min-height:44px">CAMÉRA</button><button class="btn ghost" id="clFlip" style="display:none;color:#fff;min-height:44px">RETOURNER</button></div>
+  <div class="row" style="width:100%"><button class="btn ghost" id="clCam" style="display:none;color:#fff;min-height:44px">CAMÉRA</button><button class="btn ghost" id="clFlip" style="display:none;color:#fff;min-height:44px">RETOURNER</button><button class="btn ghost" id="clDual" style="display:none;color:#fff;min-height:44px">DOUBLE</button></div>
   <button class="btn ghost" id="clMin" style="width:100%;color:#fff;min-height:44px">RÉDUIRE · VOIR LE RADAR</button>
   <div class="row" style="width:100%"><button class="btn" id="clAccept" style="background:#3DDC84">DÉCROCHER</button><button class="btn" id="clMute" style="display:none;background:var(--panel);color:#fff">MICRO</button><button class="btn" id="clHang" style="background:#FF3B30;color:#fff">RACCROCHER</button></div>
   <div class="muted">Appel chiffré, d'un téléphone à l'autre. Sur certains réseaux 4G/5G, la connexion peut échouer : essaie en Wi-Fi.</div>
 </div></div>
 <audio id="callAudio" autoplay playsinline></audio>
 <video id="camVid" playsinline muted autoplay></video>
+<video id="camVid2" playsinline muted autoplay style="display:none;position:fixed;right:14px;top:calc(env(safe-area-inset-top) + 70px);width:110px;height:150px;object-fit:cover;border-radius:16px;border:3px solid var(--route);z-index:5;transform:scaleX(-1);box-shadow:0 6px 18px rgba(0,0,0,.5)"></video>
 <div id="pip" aria-label="Vidéos de l’appel"></div>
 <div id="tuto"><div class="ic" id="tIc"></div><h3 id="tTitle"></h3><p id="tText"></p><div id="tDots"></div>
   <div class="row"><button class="btn ghost" id="tSkip" style="color:#fff">PASSER</button><button class="btn warm" id="tNext">SUIVANT</button></div>
   <label id="tChk"><input type="checkbox" id="tNever">Ne plus afficher</label></div>
 <div id="notifs" aria-live="polite"></div>
 <div id="scanFx"><div class="tx">ANALYSE DU VÉHICULE…</div><div class="br"></div><div class="ln"></div></div>
-<div id="camBar"><button id="camRec" aria-label="Enregistrer"><span class="dot"></span></button><div id="camTimer">0:00</div><button id="camScan" aria-label="Scanner un véhicule" style="border-color:var(--route)">SCAN</button><button id="camShot" aria-label="Photo">PHOTO</button><button id="camFlip" aria-label="Changer de caméra">⟲</button><button id="camClose" aria-label="Fermer la caméra">✕</button></div>
+<div id="camBar">
+  <div class="camCtl"><button id="camScan" aria-label="Scanner un véhicule" style="border-color:var(--route)">🔍</button><span>Scan</span></div>
+  <div class="camCtl"><button id="camDual" aria-label="Double caméra">🤳</button><span>Double</span></div>
+  <div class="camCtl"><button id="camRec" aria-label="Enregistrer"><span class="dot"></span></button><span id="camTimer">Filmer</span></div>
+  <div class="camCtl"><button id="camShot" aria-label="Photo">📷</button><span>Photo</span></div>
+  <div class="camCtl"><button id="camFlip" aria-label="Changer de caméra">⟲</button><span>Pivoter</span></div>
+  <div class="camCtl"><button id="camClose" aria-label="Fermer la caméra">✕</button><span>Fermer</span></div>
+</div>
 <div class="overlay" id="ovScan"><div class="sheet pn" style="align-items:stretch">
   <div style="position:relative"><img id="scImg" alt="Véhicule scanné" style="width:100%;border-radius:16px;display:block;max-height:240px;object-fit:cover"><div id="scRar" class="d" style="position:absolute;left:10px;top:10px;padding:4px 10px;border-radius:10px;font-size:13px"></div></div>
   <div class="d" id="scName" style="font-size:26px;text-align:center"></div>
@@ -1694,7 +1705,7 @@ function callUI(state) {
   $('clState').textContent = { calling: 'Appel en cours…', ringing: 'Appel entrant', connecting: 'Connexion…', live: 'En ligne', ended: 'Appel terminé' }[state] || '';
   $('clAccept').style.display = state === 'ringing' ? '' : 'none';
   $('clMute').style.display = state === 'live' ? '' : 'none';
-  $('clCam').style.display = state === 'live' ? '' : 'none'; $('clFlip').style.display = state === 'live' && call?.cam ? '' : 'none';
+  $('clCam').style.display = state === 'live' ? '' : 'none'; $('clFlip').style.display = state === 'live' && call?.cam ? '' : 'none'; $('clDual').style.display = state === 'live' && call?.cam ? '' : 'none';
   $('ovCall').classList.toggle('on', state !== 'ended');
 }
 async function mic() { return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
@@ -1758,26 +1769,42 @@ $('clAccept').onclick = async () => {
 };
 $('clHang').onclick = () => endCall(true);
 // Caméra pendant l'appel (sans renégocier : on remplace la piste vidéo)
-async function setCallCam(on, facing) {
+function stopCallCam() { call.camTrack?.stop(); call.camTrack = null; call.camTrack2?.stop(); call.camTrack2 = null; if (call.dualRaf) cancelAnimationFrame(call.dualRaf); call.dualRaf = null; call.dualTrack?.stop(); call.dualTrack = null; }
+async function setCallCam(on, facing, dual) {
   if (!call?.vtx) return toast('Caméra indisponible pour cet appel.');
-  call.camTrack?.stop(); call.camTrack = null;
+  stopCallCam(); call.dual = false;
+  let outTrack = null;
   if (on) {
-    try { const st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing || 'user', width: { ideal: 640 }, height: { ideal: 480 } } }); call.camTrack = st.getVideoTracks()[0]; }
-    catch { toast('Autorise la caméra pour la vidéo.'); on = false; }
+    try {
+      const st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing || 'user', width: { ideal: 640 }, height: { ideal: 480 } } });
+      call.camTrack = st.getVideoTracks()[0]; outTrack = call.camTrack;
+      if (dual) {
+        try {
+          const other = (facing || 'user') === 'user' ? 'environment' : 'user';
+          const st2 = await navigator.mediaDevices.getUserMedia({ video: { facingMode: other, width: { ideal: 640 }, height: { ideal: 480 } } });
+          call.camTrack2 = st2.getVideoTracks()[0];
+          const va = document.createElement('video'), vb = document.createElement('video'); va.srcObject = new MediaStream([call.camTrack]); vb.srcObject = new MediaStream([call.camTrack2]); va.muted = vb.muted = va.playsInline = vb.playsInline = true; await va.play().catch(() => {}); await vb.play().catch(() => {});
+          const cv = document.createElement('canvas'); cv.width = 720; cv.height = 960; const g = cv.getContext('2d');
+          const draw = () => { if (!call || !call.dual) return; for (const [v, y] of [[va, 0], [vb, 480]]) { if (v.videoWidth) { const s = Math.max(720 / v.videoWidth, 480 / v.videoHeight); g.drawImage(v, (720 - v.videoWidth * s) / 2, y + (480 - v.videoHeight * s) / 2, v.videoWidth * s, v.videoHeight * s); } } g.fillStyle = 'rgba(0,0,0,.4)'; g.fillRect(0, 475, 720, 10); call.dualRaf = requestAnimationFrame(draw); };
+          call.dual = true; draw(); call.dualTrack = cv.captureStream(24).getVideoTracks()[0]; outTrack = call.dualTrack;
+        } catch { toast('Double caméra impossible ici (souvent le cas sur iPhone). Une seule caméra sera envoyée.'); }
+      }
+    } catch { toast('Autorise la caméra pour la vidéo.'); on = false; }
   }
-  await call.vtx.sender.replaceTrack(call.camTrack || null).catch(() => {});
+  await call.vtx.sender.replaceTrack(outTrack).catch(() => {});
   call.cam = on; call.facing = facing || 'user'; send(call.id, { t: 'cam', on: on ? 1 : 0 });
   $('clSelf').srcObject = call.camTrack ? new MediaStream([call.camTrack]) : null; $('clSelf').classList.toggle('on', !!on); $('clSelf').classList.toggle('back', call.facing === 'environment');
   $('clVidWrap').classList.toggle('on', !!on || $('clVideo').style.visibility === 'visible');
   $('clCam').textContent = on ? 'COUPER LA CAMÉRA' : 'CAMÉRA'; callUI(call.state);
 }
-$('clCam').onclick = () => setCallCam(!call?.cam, call?.facing);
-$('clFlip').onclick = () => setCallCam(true, call?.facing === 'environment' ? 'user' : 'environment');
+$('clCam').onclick = () => setCallCam(!call?.cam, call?.facing, call?.dual);
+$('clFlip').onclick = () => setCallCam(true, call?.facing === 'environment' ? 'user' : 'environment', call?.dual);
+$('clDual').onclick = () => setCallCam(true, call?.facing, !call?.dual);
 $('clMute').onclick = () => { const t = call?.stream?.getAudioTracks()[0]; if (!t) return; t.enabled = !t.enabled; $('clMute').textContent = t.enabled ? 'MICRO' : 'MICRO COUPÉ'; };
 function endCall(notify) {
   FX.stopRing(); if (!call) return; const c = call; call = null; clearTimeout(c.timer);
   if (notify) send(c.id, { t: 'call-end' });
-  try { c.pc?.close(); } catch {} c.stream?.getTracks().forEach(t => t.stop()); c.camTrack?.stop();
+  try { c.pc?.close(); } catch {} c.stream?.getTracks().forEach(t => t.stop()); c.camTrack?.stop(); c.camTrack2?.stop(); c.dualTrack?.stop(); if (c.dualRaf) cancelAnimationFrame(c.dualRaf);
   $('clVideo').srcObject = null; $('clSelf').srcObject = null; $('clSelf').classList.remove('on'); $('clVidWrap').classList.remove('on'); $('clCar').style.display = '';
   $('callAudio').srcObject = null; callUI('ended'); miniUpdate();
 }
@@ -2707,15 +2734,18 @@ $('openCams').onclick = async () => {
 // ================= Notifications courtes façon téléphone de jeu =================
 function notif(icon, title, text, color = 'var(--route)', sound = true) {
   const box = $('notifs'); if (!box) return; const n = document.createElement('div'); n.className = 'nt'; n.style.setProperty('--c', color);
-  n.innerHTML = `<div class="ic">${icon}</div><div style="min-width:0"><b>${esc(title)}</b><span>${esc(text)}</span></div>`;
+  const warn = color === '#FF5F6D';
+  n.innerHTML = `<div class="ic">${icon}</div><div style="min-width:0;flex:1"><b>${esc(title)}</b>${text ? `<span>${esc(text)}</span>` : ''}</div><button class="ntx" aria-label="Fermer">✕</button>`;
   box.prepend(n); while (box.children.length > 3) box.lastChild.remove();
   requestAnimationFrame(() => requestAnimationFrame(() => n.classList.add('in')));
-  if (sound) FX.msg(); n.onclick = () => n.remove();
-  setTimeout(() => { n.classList.add('out'); setTimeout(() => n.remove(), 350); }, 3800);
+  if (sound) FX.msg(); if (warn) FX.buzz([120, 60, 120]);
+  const close = () => { n.classList.add('out'); setTimeout(() => n.remove(), 350); };
+  n.querySelector('.ntx').onclick = e => { e.stopPropagation(); close(); }; n.onclick = close;
+  n._t = setTimeout(close, warn ? 6500 : 4200);
 }
 
 // ================= Caméra embarquée (dashcam) =================
-const cam = { stream: null, facing: 'environment', rec: null, t0: 0, tm: null, raf: null };
+const cam = { stream: null, stream2: null, dual: false, facing: 'environment', rec: null, t0: 0, tm: null, raf: null };
 async function camOpen(facing) {
   try {
     cam.stream?.getTracks().forEach(t => t.stop());
@@ -2725,7 +2755,18 @@ async function camOpen(facing) {
     if (!store.get('bn.camTip', 0)) { store.set('bn.camTip', 1); toast('Fixe ton téléphone sur un support. Ne le manipule pas en conduisant.'); }
   } catch { toast("Autorise la caméra : Réglages de l'iPhone > Safari > Caméra."); }
 }
-function camClose() { if (cam.rec) camStop(); cam.stream?.getTracks().forEach(t => t.stop()); cam.stream = null; $('camVid').srcObject = null; document.body.classList.remove('camOn'); }
+function camClose() { if (cam.rec) camStop(); cam.stream?.getTracks().forEach(t => t.stop()); cam.stream2?.getTracks().forEach(t => t.stop()); cam.stream = cam.stream2 = null; cam.dual = false; $('camVid').srcObject = $('camVid2').srcObject = null; document.body.classList.remove('camOn', 'dual'); }
+async function camDual(on) {
+  if (!cam.stream) return;
+  if (!on) { cam.stream2?.getTracks().forEach(t => t.stop()); cam.stream2 = null; $('camVid2').srcObject = null; cam.dual = false; document.body.classList.remove('dual'); $('camDual').style.background = ''; return; }
+  try {
+    const other = cam.facing === 'environment' ? 'user' : 'environment';
+    cam.stream2 = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: other }, width: { ideal: 640 }, height: { ideal: 480 } } });
+    $('camVid2').srcObject = cam.stream2; await $('camVid2').play().catch(() => {});
+    cam.dual = true; document.body.classList.add('dual'); $('camDual').style.background = 'var(--route)'; $('camDual').style.color = '#2A0F1F';
+  } catch { cam.dual = false; toast('Ton téléphone ne peut filmer qu’avec une caméra à la fois (fréquent sur iPhone). La double caméra marche surtout sur Android.'); }
+}
+$('camDual').onclick = () => camDual(!cam.dual);
 function camDraw(cv) {
   const g = cv.getContext('2d'), W = cv.width, H = cv.height, v = $('camVid'), vw = v.videoWidth || 16, vh = v.videoHeight || 9;
   const sc = Math.max(W / vw, H / vh); g.drawImage(v, (W - vw * sc) / 2, (H - vh * sc) / 2, vw * sc, vh * sc);
@@ -2738,6 +2779,7 @@ function camDraw(cv) {
   g.textAlign = 'right'; g.font = '800 34px Inter, sans-serif'; g.fillText(($('street').textContent || '').slice(0, 32), W - 40, H - 110);
   g.font = '600 28px Inter, sans-serif'; g.fillStyle = 'rgba(255,255,255,.85)'; g.fillText(now.toLocaleDateString('fr-FR') + ' · ' + now.toLocaleTimeString('fr-FR'), W - 40, H - 68);
   g.textAlign = 'left'; g.font = '400 34px Bungee, sans-serif'; g.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--route').trim() || '#2EF2D0'; g.fillText('BLIPNAV', 40, 80);
+  if (cam.dual && $('camVid2').videoWidth) { const v2 = $('camVid2'), iw = Math.round(W * .26), ih = Math.round(iw * 4 / 3), ix = W - iw - 24, iy = 92; g.save(); g.beginPath(); if (g.roundRect) g.roundRect(ix, iy, iw, ih, 16); else g.rect(ix, iy, iw, ih); g.clip(); const s2 = Math.max(iw / v2.videoWidth, ih / v2.videoHeight); g.translate(ix + iw, iy); g.scale(-1, 1); g.drawImage(v2, 0, 0, v2.videoWidth * s2, v2.videoHeight * s2); g.restore(); g.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--route').trim() || '#2EF2D0'; g.lineWidth = 4; g.strokeRect(ix, iy, iw, ih); }
   if (cam.rec) { g.fillStyle = '#FF3B30'; g.beginPath(); g.arc(W - 60, 66, 14, 0, 7); g.fill(); g.fillStyle = '#fff'; g.font = '800 28px Inter, sans-serif'; g.textAlign = 'right'; g.fillText('REC', W - 84, 76); g.textAlign = 'left'; }
 }
 const camCanvas = () => { const v = $('camVid'), land = (v.videoWidth || 9) > (v.videoHeight || 16) && innerWidth > innerHeight; const c = document.createElement('canvas'); c.width = land ? 1280 : 720; c.height = land ? 720 : 1280; return c; };
@@ -2749,11 +2791,11 @@ function camStart() {
   try { rec = new MediaRecorder(cv.captureStream(30), mime ? { mimeType: mime, videoBitsPerSecond: 4000000 } : undefined); } catch { return toast("Impossible d'enregistrer ici."); }
   rec.ondataavailable = e => e.data.size && chunks.push(e.data);
   rec.onstop = () => { const blob = new Blob(chunks, { type: rec.mimeType || 'video/webm' }); showClip(blob, blob.type.includes('mp4') ? 'mp4' : 'webm'); };
-  cam.rec = rec; cam.t0 = Date.now(); rec.start(1000); $('camRec').classList.add('on'); $('camTimer').classList.add('on');
+  cam.rec = rec; cam.t0 = Date.now(); rec.start(1000); $('camRec').classList.add('on'); $('camTimer').classList.add('rec');
   const loop = () => { if (!cam.rec) return; camDraw(cv); cam.raf = requestAnimationFrame(loop); }; loop();
   cam.tm = setInterval(() => { const s = Math.floor((Date.now() - cam.t0) / 1000); $('camTimer').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; if (s >= 60) camStop(); }, 250);
 }
-function camStop() { const r = cam.rec; cam.rec = null; clearInterval(cam.tm); cancelAnimationFrame(cam.raf); $('camRec').classList.remove('on'); $('camTimer').classList.remove('on'); $('camTimer').textContent = '0:00'; try { r?.stop(); } catch {} }
+function camStop() { const r = cam.rec; cam.rec = null; clearInterval(cam.tm); cancelAnimationFrame(cam.raf); $('camRec').classList.remove('on'); $('camTimer').classList.remove('rec'); $('camTimer').textContent = 'Filmer'; try { r?.stop(); } catch {} }
 let clipBlob = null, clipName = '';
 function showClip(blob, ext) {
   clipBlob = blob; clipName = `blipnav-${Date.now()}.${ext}`; const url = URL.createObjectURL(blob);
