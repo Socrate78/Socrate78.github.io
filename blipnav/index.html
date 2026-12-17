@@ -96,7 +96,13 @@ body.stream #streamExit{display:flex}
 #wxChip{position:absolute;left:-4px;top:-4px;z-index:700;height:34px;border-radius:12px;background:var(--panel);border:0;color:#fff;display:flex;align-items:center;gap:5px;padding:0 10px;font:800 13px Inter,system-ui}
  #camVid{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;z-index:0;display:none;background:#000}
 #hud{z-index:1}
-body.camOn #camVid{display:block}
+body.camOn #camVid{display:block;z-index:2}
+body.camOn.dual #camVid2{z-index:7}
+body.camOn #hud>*:not(#radarWrap){display:none!important}
+body.camOn #radarWrap{position:fixed;left:14px;bottom:calc(env(safe-area-inset-bottom) + 250px);width:128px;height:128px;flex:none;min-height:0;margin:0;z-index:6}
+body.camOn #radar{width:128px!important;padding:5px;box-shadow:0 6px 20px rgba(0,0,0,.5)}
+body.camOn #radar #wxChip,body.camOn #radar #camsChip,body.camOn #radar #lvlChip,body.camOn #radar #playersChip,body.camOn #radar #privChip,body.camOn #radar #north,body.camOn #radar #r3d{display:none!important}
+body.camOn #camBar{bottom:calc(env(safe-area-inset-bottom) + 90px)}
 body.camOn.dual #camVid2{display:block}
 body.camOn #hud{background:transparent}
 body.camOn #hud::before{content:'';position:fixed;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.35),rgba(0,0,0,0) 30%,rgba(0,0,0,0) 65%,rgba(0,0,0,.55));pointer-events:none;z-index:-1}
@@ -451,6 +457,7 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
   <div class="muted" id="scSub" style="text-align:center"></div>
   <div id="scValue" class="pn" style="display:none;text-align:center;font-weight:800"></div>
   <div class="muted" id="scFact" style="text-align:center;display:none"></div>
+  <div id="scBrandLbl" style="display:none;font-weight:800;margin-top:4px">Touche la marque pour voir sa valeur 👇</div>
   <button class="btn warm" id="scBrand" style="display:none">C'EST QUELLE MARQUE ?</button>
   <div id="scBrands" style="display:none;grid-template-columns:repeat(3,1fr);gap:6px"></div>
   <div id="scStats" style="display:flex;flex-direction:column;gap:8px"></div>
@@ -479,7 +486,8 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
   <video id="clipVid" playsinline controls loop style="width:min(100%,320px);border-radius:18px;background:#000;display:none"></video>
   <img id="clipImg" alt="Photo prise" style="width:min(100%,320px);border-radius:18px;display:none">
   <div class="muted">Avant de publier, pense à flouter les visages et les plaques des autres.</div>
-  <button class="btn" id="clipShare" style="width:100%">PARTAGER / ENREGISTRER</button>
+  <button class="btn warm" id="clipShare" style="width:100%">📥 ENREGISTRER DANS MA PELLICULE</button>
+  <div class="muted" id="clipHint" style="font-size:12px">Sur iPhone : touche « Enregistrer la vidéo » ou « Enregistrer l'image » dans le menu qui s'ouvre.</div>
   <button class="btn ghost" data-close="ovClip" style="width:100%;color:#fff">FERMER</button>
 </div></div>
 <div id="callMini"><span id="cmTxt" style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></span><button id="cmOpen" style="background:#fff;color:#111">AGRANDIR</button><button id="cmHang" style="background:#FF3B30;color:#fff">RACCROCHER</button></div>
@@ -2367,7 +2375,7 @@ function spotOf(preds) {
   return null;
 }
 async function scanVehicle() {
-  if (!cam.stream) return; if ($('scanFx').classList.contains('on')) return;
+  if (!cam.stream) { await camOpen(); if (!cam.stream) return; await new Promise(r => setTimeout(r, 800)); } if ($('scanFx').classList.contains('on')) return;
   const v = $('camVid'), cv = document.createElement('canvas'), vw = v.videoWidth, vh = v.videoHeight; if (!vw) return;
   const side = Math.min(vw, vh) * .8; cv.width = cv.height = 320; cv.getContext('2d').drawImage(v, (vw - side) / 2, (vh - side) / 2, side, side, 0, 0, 320, 320);
   $('scanFx').classList.add('on'); FX.buzz(40);
@@ -2391,7 +2399,7 @@ async function scanVehicle() {
   PRO.bonus = (PRO.bonus || 0) + xpv + (first ? 50 : 0); savePro(); refreshLevel();
   $('scImg').src = cv.toDataURL('image/jpeg', .85); $('scName').textContent = name.toUpperCase(); $('scRar').textContent = rar.toUpperCase(); $('scRar').style.background = rc;
   $('scSub').textContent = `${g ? [g.carrosserie, g.generation, g.annees].filter(Boolean).join(' · ') + ' · ' : `Fiabilité ${Math.round(res.p * 100)} % · `}+${xpv + (first ? 50 : 0)} XP${first ? ' · NOUVEAU dans ta collection !' : ''}`;
-  $('scBrand').style.display = 'none'; $('scBrands').style.display = 'none';
+  $('scBrand').style.display = 'none'; $('scBrands').style.display = 'none'; $('scBrandLbl').style.display = 'none';
   if (g) showValue(g.prix_neuf_eur, g.occasion_eur, g.anecdote); else { showValue(null, null, ''); brandPicker(entry); }
   $('scStats').innerHTML = [['Vitesse', st[0]], ['Accélération', st[1]], ['Style', st[2]]].map(([l, n]) => `<div><div style="display:flex;justify-content:space-between;font-weight:800"><span>${l}</span><span>${n}</span></div><div class="statbar"><i style="width:${n}%"></i></div></div>`).join('');
   $('ovScan').classList.add('on'); FX.zone && FX.buzz([80, 60, 160]);
@@ -2449,15 +2457,14 @@ function showValue(neuf, occ, fact) {
   $('scFact').style.display = fact ? '' : 'none'; $('scFact').textContent = fact || '';
 }
 function brandPicker(entry) {
-  $('scBrand').style.display = ''; $('scBrands').style.display = 'none';
-  $('scBrand').onclick = () => { $('scBrands').style.display = $('scBrands').style.display === 'grid' ? 'none' : 'grid'; };
+  $('scBrand').style.display = 'none'; $('scBrandLbl').style.display = ''; $('scBrands').style.display = 'grid';
   $('scBrands').innerHTML = Object.keys(BRANDS).map(b => `<button class="btn ghost" data-br="${b}" style="min-height:40px;font-size:11px;color:#fff;padding:0 4px">${b.toUpperCase()}</button>`).join('');
   $('scBrands').querySelectorAll('[data-br]').forEach(x => x.onclick = () => {
     const b = x.dataset.br, [mn, mx] = BRANDS[b], rar = RAR_OF(mx);
     entry.brand = b; entry.rar = rar; store.set('bn.spots', spots);
     $('scName').textContent = `${b} · ${entry.name}`.toUpperCase(); $('scRar').textContent = rar.toUpperCase(); $('scRar').style.background = RARC[rar][0];
     showValue([mn * 1000, mx * 1000], null, 'Prix neuf indicatif de la gamme. Ajoute ta clé Google AI Studio gratuite pour la reconnaissance automatique du modèle.');
-    $('scBrand').style.display = 'none'; $('scBrands').style.display = 'none';
+    $('scBrandLbl').style.display = 'none'; $('scBrands').style.display = 'none';
   });
 }
 
@@ -2752,10 +2759,11 @@ async function camOpen(facing) {
     cam.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facing || cam.facing }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
     cam.facing = facing || cam.facing; $('camVid').srcObject = cam.stream; await $('camVid').play().catch(() => {});
     document.body.classList.add('camOn');
+    setTimeout(() => { try { rmap.resize(); radarCam(); } catch {} }, 60);
     if (!store.get('bn.camTip', 0)) { store.set('bn.camTip', 1); toast('Fixe ton téléphone sur un support. Ne le manipule pas en conduisant.'); }
   } catch { toast("Autorise la caméra : Réglages de l'iPhone > Safari > Caméra."); }
 }
-function camClose() { if (cam.rec) camStop(); cam.stream?.getTracks().forEach(t => t.stop()); cam.stream2?.getTracks().forEach(t => t.stop()); cam.stream = cam.stream2 = null; cam.dual = false; $('camVid').srcObject = $('camVid2').srcObject = null; document.body.classList.remove('camOn', 'dual'); }
+function camClose() { if (cam.rec) camStop(); cam.stream?.getTracks().forEach(t => t.stop()); cam.stream2?.getTracks().forEach(t => t.stop()); cam.stream = cam.stream2 = null; cam.dual = false; $('camVid').srcObject = $('camVid2').srcObject = null; document.body.classList.remove('camOn', 'dual'); setTimeout(() => { try { rmap.resize(); radarCam(); } catch {} }, 60); }
 async function camDual(on) {
   if (!cam.stream) return;
   if (!on) { cam.stream2?.getTracks().forEach(t => t.stop()); cam.stream2 = null; $('camVid2').srcObject = null; cam.dual = false; document.body.classList.remove('dual'); $('camDual').style.background = ''; return; }
@@ -2801,12 +2809,13 @@ function showClip(blob, ext) {
   clipBlob = blob; clipName = `blipnav-${Date.now()}.${ext}`; const url = URL.createObjectURL(blob);
   $('clipVid').style.display = ext === 'jpg' ? 'none' : ''; $('clipImg').style.display = ext === 'jpg' ? '' : 'none';
   if (ext === 'jpg') $('clipImg').src = url; else { $('clipVid').src = url; $('clipVid').play().catch(() => {}); }
-  $('ovClip').classList.add('on'); PRO.bonus = (PRO.bonus || 0) + 5; savePro(); refreshLevel();
+  $('ovClip').classList.add('on'); $('clipHint').textContent = ext === 'jpg' ? "Sur iPhone : touche « Enregistrer l'image » dans le menu qui s'ouvre." : 'Sur iPhone : touche « Enregistrer la vidéo » dans le menu qui s\'ouvre.'; PRO.bonus = (PRO.bonus || 0) + 5; savePro(); refreshLevel();
 }
 $('clipShare').onclick = async () => {
   if (!clipBlob) return; const file = new File([clipBlob], clipName, { type: clipBlob.type });
-  if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], title: 'BlipNav' }); } catch {} }
-  else { const a = document.createElement('a'); a.href = URL.createObjectURL(clipBlob); a.download = clipName; a.click(); }
+  if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], title: 'BlipNav' }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(clipBlob); a.download = clipName; document.body.appendChild(a); a.click(); a.remove();
+  toast('Enregistré dans tes téléchargements.');
 };
 $('openCam').onclick = () => camOpen();
 $('camClose').onclick = camClose;
