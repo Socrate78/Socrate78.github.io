@@ -2940,7 +2940,7 @@ const FX = (() => {
 // ================= Clés partagées (pour tous les utilisateurs) =================
 // TomTom et Windy : clés publiques prévues pour le web, limitées au domaine socrate78.github.io.
 // Le scanner passe par un relais Cloudflare qui garde la clé Google secrète (jamais dans ce code).
-const CFG = { tomtom: 'uBk1YpjqrdQzWAaVzHmVdpV1C3CzqGiz', windy: 'wylCoBfApyUZCU7KVbUuIhveoOhYCgA0', scanProxy: 'https://lively-mountain-f4e7.madani-sofian.workers.dev', supabase: { url: 'https://paliixjadecnlspfcvjo.supabase.co', key: 'sb_publishable_2jpjNGR8QSJzboC5ZWCYBQ_2sk2U6ha' }, stripe: { pk: 'pk_test_51UnP8DRq10d24ZxLgONrtW4hPZSQbimaaZ2eLUtZdfAyrpky7DP7szY3karFqb9JR7hdsVzzVcYru985Z2fXxKPQ00qjO7gDuc', pay: '' } };
+const CFG = { tomtom: 'uBk1YpjqrdQzWAaVzHmVdpV1C3CzqGiz', windy: 'wylCoBfApyUZCU7KVbUuIhveoOhYCgA0', scanProxy: 'https://lively-mountain-f4e7.madani-sofian.workers.dev', supabase: { url: 'https://paliixjadecnlspfcvjo.supabase.co', key: 'sb_publishable_2jpjNGR8QSJzboC5ZWCYBQ_2sk2U6ha' }, stripe: { pk: 'pk_test_51UnP8DRq10d24ZxLgONrtW4hPZSQbimaaZ2eLUtZdfAyrpky7DP7szY3karFqb9JR7hdsVzzVcYru985Z2fXxKPQ00qjO7gDuc', pay: 'https://morning-leaf-fc5f.madani-sofian.workers.dev' } };
 // Fil partagé entre tous les utilisateurs (Supabase, gratuit). REST direct, sans librairie.
 const likedSet = new Set(store.get('bn.liked', []));
 const saveLiked = () => store.set('bn.liked', [...likedSet]);
