@@ -286,6 +286,7 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
     <div class="xpbar"><i id="pfBar" style="width:0%"></i></div>
     <div class="muted" id="pfNext"></div>
     <input class="in" id="pfName" maxlength="20" placeholder="Ton pseudo (pour le classement)" style="min-height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);padding:8px 12px;font-size:16px;color:#fff">
+    <textarea id="pfBio" maxlength="120" rows="2" placeholder="Ta bio (ex : JDM lover · Plaisir 78 · team nuit)" style="width:100%;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;padding:10px;font-size:14px;font-family:inherit;resize:none"></textarea>
     <div class="row" style="justify-content:space-around;text-align:center">
       <div><div class="d" id="pfKm" style="font-size:20px">0</div><div class="muted">km</div></div>
       <div><div class="d" id="bookPts" style="font-size:20px">0</div><div class="muted">pts monuments</div></div>
@@ -451,6 +452,17 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
 <div id="tuto"><div class="ic" id="tIc"></div><h3 id="tTitle"></h3><p id="tText"></p><div id="tDots"></div>
   <div class="row"><button class="btn ghost" id="tSkip" style="color:#fff">PASSER</button><button class="btn warm" id="tNext">SUIVANT</button></div>
   <label id="tChk"><input type="checkbox" id="tNever">Ne plus afficher</label></div>
+<div id="liveBar" style="display:none;position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top) + 10px);z-index:1200;background:rgba(232,52,43,.96);border-radius:16px;padding:10px 12px;align-items:center;gap:10px;color:#fff;font:800 14px Inter,system-ui">
+  <span style="display:flex;align-items:center;gap:6px"><span style="width:10px;height:10px;border-radius:50%;background:#fff;animation:pulse 1s infinite"></span>EN DIRECT</span>
+  <span id="liveCount" style="flex:1">0 spectateur</span>
+  <button class="btn" id="liveStop" style="flex:none;width:auto;padding:0 14px;min-height:38px;background:#fff;color:#E8342B">ARRÊTER</button>
+</div>
+<div class="overlay" id="ovLive" style="padding:0;background:#000"><div style="position:relative;width:100%;height:100%">
+  <video id="liveVideo" playsinline autoplay style="width:100%;height:100%;object-fit:cover;background:#000"></video>
+  <div style="position:absolute;left:14px;top:calc(env(safe-area-inset-top) + 14px);display:flex;align-items:center;gap:8px;background:rgba(0,0,0,.5);padding:6px 12px;border-radius:12px;color:#fff;font:800 14px Inter"><span style="width:9px;height:9px;border-radius:50%;background:#E8342B"></span><span id="liveName">En direct</span></div>
+  <div id="liveState" style="position:absolute;left:0;right:0;top:50%;text-align:center;color:#fff;font:700 15px Inter">Connexion au live…</div>
+  <button class="btn" id="liveLeave" style="position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 24px);transform:translateX(-50%);width:auto;padding:0 20px">QUITTER</button>
+</div></div>
 <div id="notifs" aria-live="polite"></div>
 <div id="scanFx"><div class="tx">ANALYSE DU VÉHICULE…</div><div class="br"></div><div class="ln"></div></div>
 <div id="camBar">
@@ -494,10 +506,13 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
 <div class="overlay" id="ovFeed" style="padding:0;align-items:stretch"><div style="width:100%;max-width:520px;margin:0 auto;display:flex;flex-direction:column;height:100%">
   <div class="row" style="padding:calc(env(safe-area-inset-top) + 12px) 14px 10px;align-items:center;gap:10px">
     <div class="d" style="font-size:22px;flex:1">Le fil BlipNav</div>
+    <button class="icon-btn" id="feedPriv" aria-label="Confidentialite" style="width:42px;height:42px;font-size:18px">🌐</button>
     <button class="btn warm" id="feedNew" style="flex:none;width:auto;padding:0 16px;min-height:42px">＋ Publier</button>
     <button class="icon-btn" data-close="ovFeed" aria-label="Fermer">✕</button>
   </div>
   <div id="feedBanner" class="muted" style="padding:0 16px 8px;font-size:12px"></div>
+  <div id="liveRow" style="display:none;gap:10px;overflow-x:auto;padding:0 16px 10px"></div>
+  <button class="btn acc" id="goLiveBtn" style="margin:0 16px 10px;width:auto">🔴 PASSER EN LIVE</button>
   <div id="feedList" style="flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 12px 24px;display:flex;flex-direction:column;gap:16px"></div>
 </div></div>
 <div class="overlay" id="ovPost"><div class="sheet" style="align-items:stretch;text-align:left">
@@ -1336,6 +1351,7 @@ function trackMove() {
   if (before && l > before) { toast(`NIVEAU ${l} !`); say(S.lang === 'en' ? `Level ${l}!` : `Niveau ${l} !`); navigator.vibrate?.([100, 50, 100, 50, 200]); }
 }
 function renderProfile() {
+  if ($('pfBio') && document.activeElement !== $('pfBio')) $('pfBio').value = PRO.bio || '';
   const x = xp(), l = lvlOf(x), a = xpFor(l), b = xpFor(l + 1);
   $('pfLvl').textContent = 'NIV ' + l; $('pfXp').textContent = x + ' XP';
   $('pfBar').style.width = Math.round((x - a) / (b - a) * 100) + '%';
@@ -1350,6 +1366,7 @@ function renderProfile() {
     : `<div class="muted">Envoie ton score à un pote, et demande-lui le sien, pour lancer le classement.</div>`;
 }
 $('pfName').addEventListener('change', () => { PRO.name = $('pfName').value.trim().slice(0, 20); savePro(); renderProfile(); });
+$('pfBio') && $('pfBio').addEventListener('change', () => { PRO.bio = $('pfBio').value.trim().slice(0, 120); savePro(); });
 const b64 = o => btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64 = c => { c = c.replace(/-/g, '+').replace(/_/g, '/'); while (c.length % 4) c += '='; return JSON.parse(decodeURIComponent(escape(atob(c)))); };
 $('shareCode').onclick = async () => {
@@ -1618,7 +1635,7 @@ async function addByCode() {
 $('addCodeBtn').onclick = addByCode;
 $('copyCode').onclick = async () => { const c = myCode(); if (!c) return toast("Choisis d'abord ton pseudo dans l'écran PTS."); try { await navigator.clipboard.writeText(c); toast('Code copié !'); } catch { prompt('Ton code ami :', c); } };
 $('shareCode').onclick = () => { const c = myCode(); if (!c) return toast("Choisis d'abord ton pseudo dans l'écran PTS."); location.href = `sms:&body=${encodeURIComponent(`Ajoute-moi sur BlipNav : ${c}\n${location.origin}/blipnav/`)}`; };
-function chatTopics() { return [...(PRO.name ? ['fr/' + Live.id + '/+'] : []), ...(codeLook ? ['u/' + codeLook.key] : []), ...(S.chatOff && !convs.size && !Object.keys(friends).length && !copilot && !piloting && !$('ovCopilot').classList.contains('on') ? [] : ['dm/' + Live.id]), ...Object.keys(friends).map(f => 'p/' + f)]; }
+function chatTopics() { return ['lv/+', ...(PRO.name ? ['fr/' + Live.id + '/+'] : []), ...(codeLook ? ['u/' + codeLook.key] : []), ...(S.chatOff && !convs.size && !Object.keys(friends).length && !copilot && !piloting && !$('ovCopilot').classList.contains('on') ? [] : ['dm/' + Live.id]), ...Object.keys(friends).map(f => 'p/' + f)]; }
 async function send(id, payload) {
   await CK.ready; const c = convs.get(id) || {}, pub = c.k || friends[id]?.k || crewKey(id) || (copilot?.id === id && copilot.k) || (piloting?.id === id && piloting.k) || others.get(id)?.d?.k;
   if (!pub || !Live.connected) { toast('Pas de connexion avec ce joueur pour le moment.'); return false; }
@@ -1664,6 +1681,7 @@ Live.on(async (topic, m) => {
     $('ovReq').classList.add('on'); navigator.vibrate?.(200);
     return;
   }
+  if (/^lv-/.test(d.t)) return onLive(id, m.fk, d);
   if (/^(fr-pos|gconvoy|gpos|gwhere|grdv|fr-honk|cp-)/.test(d.t)) return onExtra(id, m.fk, d);
   if (/^(fr-|crew-|g)/.test(d.t)) return onSocial(id, m.fk, d);
   if (!c) return;
@@ -3356,6 +3374,59 @@ $('go').onclick = async () => {
   $('start').style.display = 'none';
   setTimeout(() => { rmap.resize(); radarCam(); if (!store.get('bn.tutoSeen', 0)) setTimeout(openTuto, 500); }, 50);
 };
+// ================= Lives (diffusion un-vers-plusieurs, WebRTC) =================
+let live = null, watch = null;
+const liveList = new Map();
+function makeLivePC(id, onTrack) { const pc = new RTCPeerConnection({ iceServers: ICE }); pc.onicecandidate = e => e.candidate && send(id, { t: 'lv-ice', c: e.candidate.toJSON() }); if (onTrack) pc.ontrack = onTrack; return pc; }
+async function goLive() {
+  if (live) return stopLive();
+  if (!PRO.name) return toast('Choisis un pseudo dans ton profil avant de passer en live.');
+  let stream; try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: true }); }
+  catch { return toast('Autorise la caméra et le micro pour passer en live.'); }
+  live = { stream, viewers: new Map() };
+  await CK.ready; Live.pub('lv/' + Live.id, { n: PRO.name, ts: Date.now(), car: PRO.car, col: PRO.color }, true);
+  live.beat = setInterval(() => Live.connected && Live.pub('lv/' + Live.id, { n: PRO.name, ts: Date.now(), car: PRO.car, col: PRO.color }, true), 20000);
+  $('ovFeed').classList.remove('on'); $('liveBar').style.display = 'flex'; updateLiveCount();
+  notif('🔴', 'Tu es en direct', 'Tes amis peuvent te rejoindre depuis le fil', '#E8342B');
+}
+function stopLive() { if (!live) return; clearInterval(live.beat); for (const [vid, pc] of live.viewers) { try { pc.close(); } catch {} send(vid, { t: 'lv-stop' }); } live.stream.getTracks().forEach(t => t.stop()); Live.clear('lv/' + Live.id); live = null; $('liveBar').style.display = 'none'; }
+function updateLiveCount() { if (!live) return; const n = live.viewers.size; $('liveCount').textContent = n + ' spectateur' + (n > 1 ? 's' : ''); }
+$('liveStop').onclick = stopLive;
+async function watchLive(id) {
+  if (live) return toast('Arrête ton live avant d\'en regarder un.'); if (watch) leaveLive();
+  const info = liveList.get(id) || {}; $('liveName').textContent = info.n || 'En direct'; $('liveState').textContent = 'Connexion au live…'; $('liveState').style.display = '';
+  $('ovLive').classList.add('on'); $('ovFeed').classList.remove('on');
+  const pc = makeLivePC(id, e => { $('liveVideo').srcObject = e.streams[0] || new MediaStream([e.track]); $('liveVideo').play().catch(() => {}); $('liveState').style.display = 'none'; });
+  pc.onconnectionstatechange = () => { if (['failed', 'disconnected', 'closed'].includes(pc.connectionState)) { $('liveState').textContent = 'Live interrompu.'; $('liveState').style.display = ''; } };
+  watch = { id, pc, pend: [] };
+  if (!(await send(id, { t: 'lv-join' }))) $('liveState').textContent = 'Live injoignable.';
+}
+function leaveLive() { if (!watch) return; try { watch.pc.close(); } catch {} if (watch.id) send(watch.id, { t: 'lv-leave' }); watch = null; $('ovLive').classList.remove('on'); $('liveVideo').srcObject = null; }
+$('liveLeave').onclick = leaveLive;
+async function onLive(id, fk, d) {
+  if (d.t === 'lv-join') {
+    if (!live) return send(id, { t: 'lv-stop' });
+    const pc = makeLivePC(id); live.viewers.set(id, pc); updateLiveCount();
+    live.stream.getTracks().forEach(t => pc.addTrack(t, live.stream));
+    pc.onconnectionstatechange = () => { if (['failed', 'closed', 'disconnected'].includes(pc.connectionState)) { try { pc.close(); } catch {} live.viewers.delete(id); updateLiveCount(); } };
+    const offer = await pc.createOffer(); await pc.setLocalDescription(offer); send(id, { t: 'lv-offer', sdp: pc.localDescription });
+    notif('👀', 'Nouveau spectateur', (convs.get(id)?.n || friends[id]?.n || 'Quelqu\'un') + ' regarde ton live', '#E8342B', false); return;
+  }
+  if (d.t === 'lv-offer') { if (!watch || watch.id !== id) return; await watch.pc.setRemoteDescription(d.sdp); for (const c of watch.pend.splice(0)) await watch.pc.addIceCandidate(c).catch(() => {}); const a = await watch.pc.createAnswer(); await watch.pc.setLocalDescription(a); send(id, { t: 'lv-answer', sdp: watch.pc.localDescription }); return; }
+  if (d.t === 'lv-answer') { const pc = live?.viewers.get(id); if (pc) await pc.setRemoteDescription(d.sdp).catch(() => {}); return; }
+  if (d.t === 'lv-ice' && d.c) { const pc = live?.viewers.get(id) || (watch?.id === id && watch.pc); if (!pc) return; if (watch?.id === id && !watch.pc.remoteDescription) watch.pend.push(d.c); else pc.addIceCandidate(d.c).catch(() => {}); return; }
+  if (d.t === 'lv-leave') { const pc = live?.viewers.get(id); if (pc) { try { pc.close(); } catch {} live.viewers.delete(id); updateLiveCount(); } return; }
+  if (d.t === 'lv-stop') { if (watch?.id === id) { $('liveState').textContent = 'Le live est terminé.'; $('liveState').style.display = ''; setTimeout(leaveLive, 1500); } return; }
+}
+Live.on((topic, d) => { const m = topic.match(/^lv\/(.+)$/); if (!m) return; const id = m[1]; if (id === Live.id) return; if (d.__deleted || !d.n) liveList.delete(id); else liveList.set(id, { n: Live.clean(d.n, 16), ts: +d.ts || Date.now(), car: Live.clean(d.car, 10), col: Live.clean(d.col, 10) }); if ($('ovFeed').classList.contains('on')) renderLives(); });
+function renderLives() {
+  const now = Date.now(); for (const [id, l] of liveList) if (now - l.ts > 60000) liveList.delete(id);
+  const row = $('liveRow'), arr = [...liveList.entries()]; row.style.display = arr.length ? 'flex' : 'none';
+  row.innerHTML = arr.map(([id, l]) => `<button data-live="${esc(id)}" style="flex:none;background:none;border:0;display:flex;flex-direction:column;align-items:center;gap:4px;width:72px"><div style="width:64px;height:64px;border-radius:50%;padding:3px;background:linear-gradient(45deg,#E8342B,#FFB347)"><div style="width:100%;height:100%;border-radius:50%;background:var(--panel);display:flex;align-items:center;justify-content:center">${Cars.carSVG(l.car || 'compact', l.col || 'coral', 36)}</div></div><span style="font:800 10px Inter;color:#fff;max-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">🔴 ${esc(l.n)}</span></button>`).join('');
+  row.querySelectorAll('[data-live]').forEach(b => b.onclick = () => watchLive(b.dataset.live));
+}
+$('goLiveBtn').onclick = goLive;
+
 // ================= Galerie + Fil social BlipNav (local ; prêt pour Supabase) =================
 const DB = (() => {
   let dbp = null;
@@ -3407,7 +3478,9 @@ function openComments(id) {
   const inp = box.querySelector('.cin'); box.querySelector('.cok').onclick = async () => { const t = inp.value.trim(); if (!t) return; p.comments = p.comments || []; p.comments.push({ by: PRO.name || 'Moi', t, ts: Date.now() }); await DB.put(p); renderFeed(); setTimeout(() => openComments(id), 50); };
 }
 const timeAgo = t => { const s = (Date.now() - t) / 1000; return s < 60 ? 'à l\'instant' : s < 3600 ? Math.floor(s / 60) + ' min' : s < 86400 ? Math.floor(s / 3600) + ' h' : Math.floor(s / 86400) + ' j'; };
-$('openFeed').onclick = () => { $('ovFeed').classList.add('on'); renderFeed(); };
+function feedPrivUI() { if (!$('feedPriv')) return; const p = S.feedPrivate; $('feedPriv').textContent = p ? '🔒' : '🌐'; $('feedPriv').title = p ? 'Compte privé' : 'Compte public'; }
+$('feedPriv') && ($('feedPriv').onclick = () => { S.feedPrivate = !S.feedPrivate; saveS(); feedPrivUI(); renderFeed(); notif(S.feedPrivate ? '🔒' : '🌐', S.feedPrivate ? 'Compte privé' : 'Compte public', S.feedPrivate ? 'Seuls tes amis verront tes publications' : 'Tout le monde peut voir tes publications', 'var(--route)', false); });
+$('openFeed').onclick = () => { $('ovFeed').classList.add('on'); feedPrivUI(); renderFeed(); renderLives(); setTimeout(renderLives, 1200); setTimeout(renderLives, 3000); };
 // composer
 let postBlob = null, postKind = 'photo';
 function postPrev() { const el = $('postPrev'); if (!postBlob) { el.innerHTML = '<span class="muted" style="padding:24px">Prends une photo ou une vidéo avec la caméra, ou choisis un fichier.</span>'; return; } el.innerHTML = postKind === 'video' ? `<video src="${URL.createObjectURL(postBlob)}" playsinline controls loop style="width:100%"></video>` : `<img src="${URL.createObjectURL(postBlob)}" style="width:100%">`; }
