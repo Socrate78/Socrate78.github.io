@@ -97,6 +97,8 @@ body.stream #radar{width:min(94vw,62vh)}
 body.stream.green #hud{background:#00B140}
 #streamExit{display:none;position:fixed;left:12px;bottom:calc(env(safe-area-inset-bottom) + 12px);z-index:800;opacity:.4}
 body.stream #streamExit{display:flex}
+#clock{position:absolute;right:-4px;top:-4px;z-index:700;height:34px;border-radius:12px;background:var(--panel);color:#fff;display:flex;align-items:center;gap:5px;padding:0 11px;font:400 15px Bungee,system-ui}
+body.camOn #radar #clock{display:none!important}
 #wxChip{position:absolute;left:-4px;top:-4px;z-index:700;height:34px;border-radius:12px;background:var(--panel);border:0;color:#fff;display:flex;align-items:center;gap:5px;padding:0 10px;font:800 13px Inter,system-ui}
  #camVid{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;z-index:0;display:none;background:#000}
 #hud{z-index:1}
@@ -226,6 +228,7 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
     </div>
     <div id="north"><b>N</b></div>
     <button class="v3d" id="r3d" style="right:-4px;bottom:-4px" aria-label="Basculer 3D ou 2D">3D</button>
+    <div id="clock" aria-label="Heure"></div>
     <button id="wxChip" aria-label="Météo" style="display:none"></button>
     <button id="camsChip" aria-label="Webcams du monde">📹 <span>CAMS</span></button>
     <div id="lvlChip">NIV 1</div>
@@ -3462,6 +3465,7 @@ $('tSkip').onclick = closeTuto;
   bar.addEventListener('pointerup', () => drag = null); bar.addEventListener('pointercancel', () => drag = null);
 })();
 window.__t = c => eval(c);   // aide aux tests
+function tickClock(){ const c=$('clock'); if(c) c.textContent=new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}); } tickClock(); setInterval(tickClock, 15000);
 parseCopilotHash(); trafficUI(); renderChatBadge(); applyTheme(S.theme); $('pts').textContent = points(); updateNav(); renderFavs(); refreshLevel(); importFriend(); applyStream(); drawMe();
 setInterval(() => { if (effTheme() !== shownTheme) paintTheme(); }, 60000);
 }
