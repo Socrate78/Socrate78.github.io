@@ -288,6 +288,7 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
     <div class="row" id="fbtns">
       <button class="btn ghost" id="here" style="color:#fff">ACTUALISER</button>
       <button class="btn acc" id="meBtn">MOI</button>
+      <button class="btn ghost" id="capBtn" style="flex:none;width:56px;color:#fff;font-size:20px" aria-label="Laisser une capsule">💌</button>
       <button class="btn ghost" id="carBtn" style="flex:none;width:56px;color:#fff" aria-label="Ma voiture"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17h14v-5l-2-5H7l-2 5zM7 17v2M17 17v2"/><circle cx="8" cy="14" r="1"/><circle cx="16" cy="14" r="1"/></svg></button>
       <button class="btn warm" id="favBtn" style="display:none;flex:none;width:56px" aria-label="Enregistrer en favori">★</button>
       <button class="btn" id="goBtn" style="display:none">GO</button>
@@ -2986,6 +2987,8 @@ const SB = (() => {
     async feedBy(author) { const r = await fetch(base + '/rest/v1/posts?author_id=eq.' + encodeURIComponent(author) + '&kind=eq.post&order=created_at.desc&limit=40', { headers: h }); return r.ok ? r.json() : []; },
     async stories() { const r = await fetch(base + '/rest/v1/posts?kind=eq.story&expires_at=gt.' + new Date().toISOString() + '&order=created_at.asc&limit=200', { headers: h }); return r.ok ? r.json() : []; },
     async videos() { const r = await fetch(base + '/rest/v1/posts?kind=eq.post&media_kind=eq.video&order=created_at.desc&limit=60', { headers: h }); return r.ok ? r.json() : []; },
+    async capsules() { const r = await fetch(base + '/rest/v1/capsules?order=created_at.desc&limit=300', { headers: h }); return r.ok ? r.json() : []; },
+    async addCapsule(row) { try { await fetch(base + '/rest/v1/capsules', { method: 'POST', headers: h, body: JSON.stringify(row) }); } catch {} },
     async isSub(uid) { const r = await fetch(base + '/rest/v1/subscribers?uid=eq.' + encodeURIComponent(uid) + '&select=uid', { headers: h }); return r.ok ? (await r.json()).length > 0 : false; },
     async addSub(uid) { try { await fetch(base + '/rest/v1/subscribers', { method: 'POST', headers: { ...h, Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify({ uid }) }); } catch {} },
     async banList() { const r = await fetch(base + '/rest/v1/banned?select=id', { headers: h }); return r.ok ? (await r.json()).map(x => x.id) : []; },
@@ -3825,7 +3828,7 @@ function onPos(p) {
   if (near) { $('zoneD').textContent = '~' + fmtD(Math.max(100, Math.ceil(near.d / 100) * 100)); if (!alerted.has(near.id)) { alerted.add(near.id); FX.zone(); setTimeout(() => say(line('zone')), 650); } }
   // itinéraire
   if (route) { if (offRoute() && Date.now() - lastRoute > 8000) calcRoute(); else if (Date.now() - lastRoute > 60000) calcRoute(); }
-  updateNav(); checkMonument(); drawMeFull(); trackMove(); terrTick(); checkDaily(); checkCrates(); liveTick(); checkEvents(); ecoTick(); loadWx();
+  updateNav(); checkMonument(); drawMeFull(); trackMove(); terrTick(); checkCapsules(); checkDaily(); checkCrates(); liveTick(); checkEvents(); ecoTick(); loadWx();
   if (!drawCrates.done) { drawCrates.done = true; drawCrates(); }
 }
 let lastKmh = 0;
@@ -3992,6 +3995,43 @@ const timeAgo = t => { const s = (Date.now() - t) / 1000; return s < 60 ? 'à l\
 function feedPrivUI() { if (!$('feedPriv')) return; const p = S.feedPrivate; $('feedPriv').textContent = p ? '🔒' : '🌐'; $('feedPriv').title = p ? 'Compte privé' : 'Compte public'; }
 $('feedPriv') && ($('feedPriv').onclick = () => { S.feedPrivate = !S.feedPrivate; saveS(); feedPrivUI(); renderFeed(); notif(S.feedPrivate ? '🔒' : '🌐', S.feedPrivate ? 'Compte privé' : 'Compte public', S.feedPrivate ? 'Seuls tes amis verront tes publications' : 'Tout le monde peut voir tes publications', 'var(--route)', false); });
 $('openFeed').onclick = () => { $('ovFeed').classList.add('on'); feedPrivUI(); renderFeed(); renderStories(); renderLives(); setTimeout(renderLives, 1200); setTimeout(renderLives, 3000); };
+
+// ================= Capsules géolocalisées =================
+let capsules = [], seenCaps = new Set(store.get('bn.seencaps', []));
+async function loadCapsules() { if (!SB.on) return; try { capsules = await SB.capsules(); drawCapsules(); } catch {} }
+function drawCapsules() {
+  if (!fmap) return;
+  marks.caps = marks.caps || {};
+  const live = new Set();
+  for (const c of capsules) { live.add(c.id); if (!marks.caps[c.id]) { const el = htmlMarker('<div style="font-size:22px;filter:drop-shadow(0 2px 4px #000)">💌</div>', [c.lng, c.lat]); try { el.addTo(fmap); marks.caps[c.id] = el; el.getElement().onclick = () => openCapsule(c); } catch {} } }
+  for (const id in marks.caps) if (!live.has(id)) { marks.caps[id].remove(); delete marks.caps[id]; }
+}
+function openCapsule(c) {
+  ask('💌', 'Capsule de ' + esc(c.author || 'un inconnu'), esc(c.text || ''), [['FERMER', () => {}, '']]);
+}
+function dropCapsule() {
+  if (!pos) return toast('Position introuvable.');
+  if (!SB.on) return toast('Le fil partagé n\'est pas connecté.');
+  const t = prompt('Laisse un message ici (un pote le découvrira en passant) :'); if (!t || !t.trim()) return;
+  const row = { lat: +pos.latitude.toFixed(5), lng: +pos.longitude.toFixed(5), author_id: Live.id, author: PRO.name || 'Anonyme', text: t.trim().slice(0, 200) };
+  SB.addCapsule(row); capsules.unshift({ ...row, id: 'local-' + Date.now() }); drawCapsules();
+  PRO.bonus = (PRO.bonus || 0) + 5; savePro(); refreshLevel();
+  notif('💌', 'Capsule déposée !', 'Quelqu\'un la trouvera en passant ici. +5 XP', 'var(--route)');
+}
+$('capBtn') && ($('capBtn').onclick = dropCapsule);
+let lastCapChk = 0;
+function checkCapsules() {
+  if (!pos || !capsules.length) return; const now = Date.now(); if (now - lastCapChk < 4000) return; lastCapChk = now;
+  for (const c of capsules) {
+    if (seenCaps.has(c.id) || c.author_id === Live.id) continue;
+    if (dist(pos.latitude, pos.longitude, c.lat, c.lng) < 90) {
+      seenCaps.add(c.id); store.set('bn.seencaps', [...seenCaps].slice(-500));
+      FX.msg(); notif('💌', 'Capsule découverte !', (c.author || 'Quelqu\'un') + ' a laissé un mot ici', 'var(--warm)');
+      setTimeout(() => openCapsule(c), 600); break;
+    }
+  }
+}
+setTimeout(loadCapsules, 6000); setInterval(loadCapsules, 60000);
 
 // ================= Reels (vidéos plein écran) =================
 let reelObs = null;
