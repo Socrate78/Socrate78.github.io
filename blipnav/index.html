@@ -145,6 +145,12 @@ body.inCall #pip.has{display:flex}
   background:repeating-linear-gradient(0deg,transparent 0 21px,rgba(46,242,208,.10) 21px 22px),repeating-linear-gradient(90deg,transparent 0 21px,rgba(46,242,208,.10) 21px 22px);
   animation:scanpulse 1.1s ease-in-out infinite}
 @keyframes scanpulse{0%,100%{filter:drop-shadow(0 0 4px var(--route));opacity:.8}50%{filter:drop-shadow(0 0 18px var(--route)) drop-shadow(0 0 30px var(--route));opacity:1}}
+.icon-btn,.camCtl button,.navItem button{transition:transform .12s ease,box-shadow .2s ease}
+.icon-btn:active,.camCtl button:active,.navItem button:active{transform:scale(.85)}
+.tap-pop{animation:tapPop .42s cubic-bezier(.2,1.5,.4,1)}
+@keyframes tapPop{0%{transform:scale(.8)}45%{transform:scale(1.18)}100%{transform:scale(1)}}
+.tap-ring{position:fixed;border-radius:50%;pointer-events:none;z-index:9999;border:2.5px solid var(--route);box-shadow:0 0 14px var(--route);animation:tapRing .5s ease-out forwards}
+@keyframes tapRing{from{opacity:.8;transform:translate(-50%,-50%) scale(.3)}to{opacity:0;transform:translate(-50%,-50%) scale(2.4)}}
 #scanFx .tx{position:absolute;left:0;right:0;top:calc(26% - 40px);text-align:center;font:400 16px Bungee,system-ui;color:#fff;text-shadow:0 2px 8px #000}
 .statbar{height:10px;border-radius:5px;background:rgba(255,255,255,.12);overflow:hidden}.statbar i{display:block;height:100%;background:linear-gradient(90deg,var(--route),var(--warm))}
 #camBar{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 150px);transform:translateX(-50%);z-index:800;display:none;flex-direction:row;gap:10px;align-items:flex-start}
@@ -2593,6 +2599,16 @@ function renderSpots() {
   $('spList').innerHTML = `<div class="muted" style="text-align:center">${got} / ${total} types découverts</div>` + (Object.values(by).map(x => `<div style="display:flex;gap:10px;align-items:center;background:rgba(255,255,255,.06);border-radius:14px;padding:8px"><img src="${x.img}" alt="" style="width:52px;height:52px;border-radius:10px;object-fit:cover"><div style="flex:1"><div style="font-weight:800">${esc(x.brand ? x.brand + ' · ' + x.name : x.name)}</div><div class="muted">${x.n} spot${x.n > 1 ? 's' : ''}</div></div><div class="d" style="font-size:11px;padding:4px 8px;border-radius:8px;background:${RARC[x.rar][0]}">${x.rar.toUpperCase()}</div></div>`).join('') || '<div class="muted" style="text-align:center">Aucun spot. Ouvre la caméra et touche SCAN devant un véhicule.</div>');
 }
 $('camScan').onclick = scanVehicle;
+// Effet visuel au toucher d'une icône (pop + anneau lumineux)
+document.addEventListener('pointerdown', e => {
+  const btn = e.target.closest('.icon-btn, .camCtl button, .navItem button');
+  if (!btn) return;
+  btn.classList.remove('tap-pop'); void btn.offsetWidth; btn.classList.add('tap-pop');
+  const r = btn.getBoundingClientRect(), d = Math.max(r.width, r.height) * 1.1;
+  const ring = document.createElement('div'); ring.className = 'tap-ring';
+  ring.style.cssText += `;left:${r.left + r.width / 2}px;top:${r.top + r.height / 2}px;width:${d}px;height:${d}px`;
+  document.body.appendChild(ring); setTimeout(() => ring.remove(), 520);
+}, { passive: true });
 $('scAgain').onclick = () => { $('ovScan').classList.remove('on'); scanVehicle(); };
 $('scCol').onclick = () => { renderSpots(); $('ovScan').classList.remove('on'); $('ovSpots').classList.add('on'); };
 
