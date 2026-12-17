@@ -1176,10 +1176,13 @@ function showCard(p) {
   const canCap = p.cat === 'monument' && !captured(p) && pos && dist(pos.latitude, pos.longitude, p.lat, p.lng) <= 150;
   $('card').innerHTML = `<div class="row">${blipHTML(p.cat, 40, captured(p))}<div style="flex:1;min-width:0"><div style="font-weight:800;font-size:16px">${esc(p.name)}</div><div class="muted">${SING[p.cat]}${d ? ' · ' + d : ''}</div></div></div>
     <div style="font-size:14px;font-style:italic;margin-top:8px;color:rgba(255,255,255,.9)">${esc(quip(p))}</div>
+    <div id="ohBox" style="margin-top:8px;font-weight:700"></div>
     <div id="rvBox" style="margin-top:8px"></div>
-    <div class="row" style="margin-top:10px"><button class="btn" id="cRoute">ITINÉRAIRE</button>${p.cat === 'monument' ? `<button class="btn warm" id="cCap" ${canCap ? '' : 'disabled'}>${captured(p) ? 'DÉJÀ PRIS' : canCap ? '+100 PTS' : 'APPROCHE-TOI'}</button>` : ''}</div>`;
+    <div class="row" style="margin-top:10px"><button class="btn" id="cRoute">ITINÉRAIRE</button><a class="btn ghost" id="cGoogle" target="_blank" rel="noopener" style="color:#fff;display:flex;align-items:center;justify-content:center;text-decoration:none">HORAIRES · GOOGLE</a>${p.cat === 'monument' ? `<button class="btn warm" id="cCap" ${canCap ? '' : 'disabled'}>${captured(p) ? 'DÉJÀ PRIS' : canCap ? '+100 PTS' : 'APPROCHE-TOI'}</button>` : ''}</div>`;
   $('card').style.display = 'block';
   openReviews(p);
+  $('cGoogle').href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent((p.name || SING[p.cat] || '') + ' ' + p.lat.toFixed(5) + ',' + p.lng.toFixed(5))}`;
+  loadHours(p);
   $('cRoute').onclick = () => setDest({ name: p.name, lat: p.lat, lng: p.lng });
   const cc = $('cCap'); if (cc) cc.onclick = () => { capTarget = p; $('photoIn').click(); };
 }
@@ -2201,6 +2204,51 @@ function playerActions(id, b, d) {
 }
 
 // ================= Avis des joueurs + lien vers les avis Google =================
+// Horaires d'ouverture (OpenStreetMap, gratuit) + état ouvert/fermé maintenant
+let ohReqId = 0;
+const DAYNAMES = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'];
+async function loadHours(p) {
+  const box = $('ohBox'); if (!box) return; const my = ++ohReqId;
+  box.innerHTML = '<span class="muted">Recherche des horaires…</span>';
+  let oh = null;
+  try {
+    const nm = (p.name || '').replace(/["\\]/g, '');
+    const q = `[out:json][timeout:12];(nwr(around:60,${p.lat},${p.lng})["opening_hours"]${nm ? `["name"~"${nm.slice(0, 24)}",i]` : ''};nwr(around:35,${p.lat},${p.lng})["opening_hours"];);out tags 3;`;
+    const j = await overpass(q);
+    const el = (j.elements || []).find(e => e.tags && e.tags.opening_hours);
+    oh = el?.tags?.opening_hours;
+  } catch {}
+  if (my !== ohReqId) return;
+  if (!oh) { box.innerHTML = `<span class="muted">Horaires non renseignés · <span style="color:var(--route)">vois sur Google ↓</span></span>`; return; }
+  const st = ohState(oh);
+  box.innerHTML = `<span style="color:${st.open ? '#3DDC84' : '#FF5F6D'}">● ${st.open ? 'Ouvert' : 'Fermé'}</span>${st.note ? ` <span class="muted">· ${st.note}</span>` : ''}${st.today ? `<div class="muted" style="font-weight:600;margin-top:2px">Aujourd'hui : ${st.today}</div>` : ''}`;
+}
+// Mini-interpréteur de la syntaxe opening_hours d'OSM (cas courants : "Mo-Fr 09:00-19:00; Sa 09:00-12:00")
+function ohState(str) {
+  try {
+    if (/24\/7/.test(str)) return { open: true, note: 'Ouvert 24h/24' };
+    const now = new Date(), dow = now.getDay(), mins = now.getHours() * 60 + now.getMinutes();
+    const DI = { su: 0, mo: 1, tu: 2, we: 3, th: 4, fr: 5, sa: 6 };
+    const ranges = { };  // jour -> [[start,end],...]
+    for (const part of str.toLowerCase().split(';')) {
+      const mt = part.match(/([a-z]{2}(?:\s*-\s*[a-z]{2})?(?:\s*,\s*[a-z]{2})*)\s+(.+)/);
+      let days = [0, 1, 2, 3, 4, 5, 6], spec = part.trim();
+      if (mt) { spec = mt[2]; days = []; for (const grp of mt[1].split(',')) { const r = grp.split('-').map(x => DI[x.trim()]); if (r.length === 2 && r[0] != null && r[1] != null) { let d = r[0]; for (let k = 0; k < 7; k++) { days.push(d); if (d === r[1]) break; d = (d + 1) % 7; } } else if (r[0] != null) days.push(r[0]); } }
+      if (/off|closed/.test(spec)) { for (const d of days) ranges[d] = []; continue; }
+      const times = [...spec.matchAll(/(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})/g)].map(m => [(+m[1]) * 60 + (+m[2]), (+m[3]) * 60 + (+m[4])]);
+      if (!times.length) continue;
+      for (const d of days) ranges[d] = (ranges[d] || []).concat(times);
+    }
+    const todayR = ranges[dow] || [];
+    const fmt = t => `${String(Math.floor(t / 60)).padStart(2, '0')}h${String(t % 60).padStart(2, '0')}`;
+    const todayTxt = todayR.length ? todayR.map(r => `${fmt(r[0])}–${fmt(r[1])}`).join(', ') : 'fermé';
+    for (const [a, b] of todayR) if (mins >= a && mins < b) return { open: true, note: `ferme à ${fmt(b)}`, today: todayTxt };
+    const next = todayR.filter(r => r[0] > mins).sort((x, y) => x[0] - y[0])[0];
+    if (next) return { open: false, note: `ouvre à ${fmt(next[0])}`, today: todayTxt };
+    for (let k = 1; k <= 7; k++) { const nd = (dow + k) % 7, r = (ranges[nd] || []).sort((x, y) => x[0] - y[0])[0]; if (r) return { open: false, note: `ouvre ${DAYNAMES[nd]} à ${fmt(r[0])}`, today: todayTxt }; }
+    return { open: false, today: todayTxt };
+  } catch { return { open: false }; }
+}
 const rvKey = p => (p.name || 'lieu').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 30) + '_' + p.lat.toFixed(3) + '_' + p.lng.toFixed(3);
 const reviews = new Map();   // key -> Map(userId -> { by, s, txt, t })
 let rvOpen = null, rvPlace = null, rvStarsVal = 0, hiddenRv = store.get('bn.hiddenRv', []);
