@@ -347,6 +347,8 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
 <div class="overlay" id="ovAdmin" style="align-items:flex-start"><div class="sheet">
   <div class="row" style="justify-content:space-between;align-items:center"><div class="d" style="font-size:20px">🛡️ Admin BlipNav</div><button class="icon-btn" data-close="ovAdmin" aria-label="Fermer">✕</button></div>
   <div class="pn" style="text-align:center"><div class="muted">Connectés en ce moment</div><div class="d" id="admCount" style="font-size:40px;color:var(--route)">1</div></div>
+  <b>Tes pouvoirs</b>
+  <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn ghost" id="admXp" style="color:#FFD166;flex:1;min-height:40px">+500 XP</button><button class="btn ghost" id="admLvl" style="color:#FFD166;flex:1;min-height:40px">+1 NIVEAU</button><button class="btn ghost" id="admMax" style="color:#FFD166;flex:1;min-height:40px">NIVEAU MAX</button></div>
   <b>Utilisateurs en ligne</b>
   <div id="admList" style="max-height:50vh;overflow-y:auto"></div>
   <div class="muted">Surveillance en direct. La modération (bannir, supprimer) nécessitera le backend sécurisé — on la fera après.</div>
@@ -2002,11 +2004,23 @@ setInterval(() => { if (Object.keys(friends).length && Live.connected) Live.pub(
 
 // ===== Présence globale (compteur en ligne + admin) =====
 const onlineMap = {};
-function hbSend() { if (Live.connected) Live.pub('on/' + Live.id, { n: PRO.name || 'Anonyme', lvl: myLvl(), city: ($('street') && $('street').textContent || '').slice(0, 24), t: Date.now() }); }
-Live.on((topic, d) => { if (!topic.startsWith('on/')) return; const id = topic.slice(3); if (id === Live.id) return; onlineMap[id] = { n: Live.clean(d.n || 'Anonyme', 20), lvl: +d.lvl || 1, city: Live.clean(d.city || '', 24), t: +d.t || Date.now() }; });
+function hbSend() { if (Live.connected) Live.pub('on/' + Live.id, { n: PRO.name || 'Anonyme', lvl: myLvl(), city: ($('street') && $('street').textContent || '').slice(0, 24), lat: pos ? +pos.latitude.toFixed(3) : undefined, lng: pos ? +pos.longitude.toFixed(3) : undefined, t: Date.now() }); }
+Live.on((topic, d) => { if (!topic.startsWith('on/')) return; const id = topic.slice(3); if (id === Live.id) return; onlineMap[id] = { n: Live.clean(d.n || 'Anonyme', 20), lvl: +d.lvl || 1, city: Live.clean(d.city || '', 24), lat: +d.lat || null, lng: +d.lng || null, t: +d.t || Date.now() }; });
 function onlineCount() { const now = Date.now(); for (const k in onlineMap) if (now - onlineMap[k].t > 45000) delete onlineMap[k]; return Object.keys(onlineMap).length + 1; }
 function refreshOnline() { const n = onlineCount(); const el = $('onlineChip'); if (el) el.innerHTML = '🟢 ' + n + ' en ligne'; if ($('ovAdmin') && $('ovAdmin').classList.contains('on')) renderAdmin(); }
 setTimeout(hbSend, 3000); setInterval(hbSend, 20000); setInterval(refreshOnline, 5000);
+
+// ===== Bannissement (liste partagée) =====
+let banSet = new Set();
+async function checkBan() {
+  if (!SB.on) return;
+  try { banSet = new Set(await SB.banList()); } catch { return; }
+  if (banSet.has(Live.id)) {
+    let o = $('ovBanned');
+    if (!o) { o = document.createElement('div'); o.id = 'ovBanned'; o.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#140a12;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:30px;gap:14px'; o.innerHTML = '<div style="font-size:60px">🚫</div><div style="font:400 26px Bungee,sans-serif;color:#FF5F6D">Compte suspendu</div><div style="color:#ccc;max-width:320px">Ton accès à BlipNav a été suspendu par un administrateur.</div>'; document.body.appendChild(o); }
+  }
+}
+setTimeout(checkBan, 5000); setInterval(checkBan, 60000);
 
 // ===== Menu admin (réservé) =====
 const ADMIN_CODE = 'Victoire78';
@@ -2015,10 +2029,24 @@ function renderAdmin() {
   const now = Date.now(), list = Object.entries(onlineMap).filter(([, v]) => now - v.t < 45000).sort((a, b) => b[1].t - a[1].t);
   $('admCount').textContent = list.length + 1;
   $('admList').innerHTML = `<div class="row" style="gap:10px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.1)"><span style="width:10px;height:10px;border-radius:50%;background:#3DDC84"></span><div style="flex:1"><b>${esc(PRO.name || 'Moi')} (toi)</b><div class="muted" style="font-size:12px">NIV ${myLvl()} · ${esc(($('street') && $('street').textContent) || '')}</div></div></div>` +
-    (list.length ? list.map(([id, v]) => `<button class="admRow" data-uf="${esc(id)}" data-ufn="${esc(v.n)}" style="width:100%;text-align:left;background:none;border:0;border-bottom:1px solid rgba(255,255,255,.08);padding:10px 0"><div class="row" style="gap:10px"><span style="width:10px;height:10px;border-radius:50%;background:#3DDC84;flex:none"></span><div style="flex:1;min-width:0"><b>${esc(v.n)}</b><div class="muted" style="font-size:12px">NIV ${v.lvl}${v.city ? ' · ' + esc(v.city) : ''} · vu il y a ${Math.round((now - v.t) / 1000)}s</div></div><span style="opacity:.5">›</span></div></button>`).join('') : '<div class="muted" style="padding:16px;text-align:center">Personne d\'autre en ligne pour l\'instant.</div>');
+    (list.length ? list.map(([id, v]) => `<div style="border-bottom:1px solid rgba(255,255,255,.08);padding:10px 0"><div class="row" style="gap:10px"><span style="width:10px;height:10px;border-radius:50%;background:#3DDC84;flex:none"></span><button class="admRow" data-uf="${esc(id)}" data-ufn="${esc(v.n)}" style="flex:1;min-width:0;text-align:left;background:none;border:0;color:#fff"><b>${esc(v.n)}</b><div class="muted" style="font-size:12px">NIV ${v.lvl}${v.city ? ' · ' + esc(v.city) : ''} · vu il y a ${Math.round((now - v.t) / 1000)}s · fil ›</div></button>${v.lat ? `<button class="btn ghost admLoc" data-la="${v.lat}" data-lo="${v.lng}" style="flex:none;width:auto;padding:0 10px;min-height:34px;color:#fff">📍</button>` : ''}<button class="btn admBan" data-ban="${esc(id)}" data-bn="${esc(v.n)}" style="flex:none;width:auto;padding:0 10px;min-height:34px;background:#FF3B30;color:#fff">Bannir</button></div></div>`).join('') : '<div class="muted" style="padding:16px;text-align:center">Personne d\'autre en ligne pour l\'instant.</div>');
   $('admList').querySelectorAll('[data-uf]').forEach(b => b.onclick = () => { $('ovAdmin').classList.remove('on'); openUserFeed(b.dataset.uf, b.dataset.ufn); });
+  $('admList').querySelectorAll('[data-la]').forEach(b => b.onclick = () => adminLocate(+b.dataset.la, +b.dataset.lo));
+  $('admList').querySelectorAll('[data-ban]').forEach(b => b.onclick = () => adminBan(b.dataset.ban, b.dataset.bn));
+}
+function adminLocate(la, lo) {
+  $('ovAdmin').classList.remove('on');
+  try { if (typeof openFull === 'function') openFull(); } catch {}
+  setTimeout(() => { try { fmap.flyTo({ center: [lo, la], zoom: 15 }); } catch {} toast('📍 Position approximative affichée sur la carte'); }, 300);
+}
+function adminBan(id, name) {
+  ask('⚠️', 'Bannir ' + (name || 'cet utilisateur') + ' ?', 'Il ne pourra plus accéder à BlipNav (blocage partagé).', [['BANNIR', async () => { await SB.ban(id, name); banSet.add(id); toast(name + ' banni.'); renderAdmin(); }, ''], ['Annuler', () => {}, 'ghost']]);
 }
 function openAdmin() { isAdmin = true; store.set('bn.admin', true); $('ovAdmin').classList.add('on'); renderAdmin(); }
+function admBoost(n) { PRO.bonus = (PRO.bonus || 0) + n; savePro(); refreshLevel(); toast('Niveau ' + myLvl() + ' · ' + xp() + ' XP'); if ($('pfLvl')) renderProfile(); }
+$('admXp').onclick = () => admBoost(500);
+$('admLvl').onclick = () => { const c = myLvl(); let i = 0; while (myLvl() <= c && i++ < 200) { PRO.bonus = (PRO.bonus || 0) + 200; } savePro(); refreshLevel(); toast('Niveau ' + myLvl()); renderProfile(); };
+$('admMax').onclick = () => admBoost(1000000);
 $('onlineChip').onclick = () => { if (isAdmin) openAdmin(); else toast('🟢 ' + onlineCount() + ' pilotes en ligne'); };
 let chipHold;
 $('onlineChip').addEventListener('pointerdown', () => { chipHold = setTimeout(() => { if (isAdmin) return openAdmin(); const c = prompt('Code administrateur :'); if (c && c.replace(/\s+/g,'') === ADMIN_CODE) { toast('Mode admin activé ✅'); openAdmin(); } else if (c) toast('Code incorrect.'); }, 700); });
@@ -2872,6 +2900,9 @@ const SB = (() => {
     async addComment(pid, author, text) { try { await fetch(base + '/rest/v1/comments', { method: 'POST', headers: h, body: JSON.stringify({ post_id: pid, author, text }) }); } catch {} },
     async feedBy(author) { const r = await fetch(base + '/rest/v1/posts?author_id=eq.' + encodeURIComponent(author) + '&kind=eq.post&order=created_at.desc&limit=40', { headers: h }); return r.ok ? r.json() : []; },
     async stories() { const r = await fetch(base + '/rest/v1/posts?kind=eq.story&expires_at=gt.' + new Date().toISOString() + '&order=created_at.asc&limit=200', { headers: h }); return r.ok ? r.json() : []; },
+    async banList() { const r = await fetch(base + '/rest/v1/banned?select=id', { headers: h }); return r.ok ? (await r.json()).map(x => x.id) : []; },
+    async ban(id, name) { try { await fetch(base + '/rest/v1/banned', { method: 'POST', headers: { ...h, Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify({ id, name }) }); } catch {} },
+    async unban(id) { try { await fetch(base + '/rest/v1/banned?id=eq.' + encodeURIComponent(id), { method: 'DELETE', headers: h }); } catch {} },
     async crewMsgs(cid) { const r = await fetch(base + '/rest/v1/crew_msgs?crew_id=eq.' + encodeURIComponent(cid) + '&order=created_at.asc&limit=200', { headers: h }); return r.ok ? r.json() : []; },
     async crewPost(row) { try { await fetch(base + '/rest/v1/crew_msgs', { method: 'POST', headers: h, body: JSON.stringify(row) }); } catch {} },
     async terrAll() { const r = await fetch(base + '/rest/v1/territory?order=updated_at.desc&limit=400', { headers: h }); return r.ok ? r.json() : []; },
