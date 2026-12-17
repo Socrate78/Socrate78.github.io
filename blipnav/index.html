@@ -768,7 +768,13 @@ const THEMES = {
   lagoon: { name: 'Lagon', warm: '#FFD166', accent: '#FF7B54', route: '#06D6A0', third: '#118AB2', ink: '#062F3D', panel: 'rgba(6,52,70,.86)',
     sky: 'linear-gradient(180deg,#7FDBFF,#39C3D6 25%,#118AB2 50%,#0B5C7A 75%,#073B4C)', tiles: 'brightness(.6) invert(1) contrast(3) hue-rotate(200deg) saturate(.3) brightness(.75) sepia(.3) hue-rotate(140deg) saturate(2)' },
   chrome: { name: 'Chrome', warm: '#E6E6E6', accent: '#FFFFFF', route: '#FFFFFF', third: '#9A9A9A', ink: '#000000', panel: 'rgba(17,17,17,.88)',
-    sky: 'linear-gradient(180deg,#2B2B2B,#1A1A1A 40%,#0A0A0A 80%,#000)', tiles: 'brightness(.6) invert(1) contrast(3) hue-rotate(200deg) saturate(.3) grayscale(1) brightness(.7)' }
+    sky: 'linear-gradient(180deg,#2B2B2B,#1A1A1A 40%,#0A0A0A 80%,#000)', tiles: 'brightness(.6) invert(1) contrast(3) hue-rotate(200deg) saturate(.3) grayscale(1) brightness(.7)' },
+  gold: { name: 'Or massif', plus: true, warm: '#FFE08A', accent: '#FFD166', route: '#FFB300', third: '#C9961E', ink: '#2A1C00', panel: 'rgba(30,22,4,.9)',
+    sky: 'linear-gradient(180deg,#6B5200,#3D2E00 45%,#241A00 80%,#120C00)', tiles: 'brightness(.6) invert(1) contrast(3) hue-rotate(200deg) saturate(.3) brightness(.7) sepia(.6) hue-rotate(5deg) saturate(2.5)' },
+  vice: { name: 'Vice', plus: true, warm: '#FF9CE8', accent: '#FF2D95', route: '#2BE7FF', third: '#8A5BFF', ink: '#1A0526', panel: 'rgba(26,5,38,.9)',
+    sky: 'linear-gradient(180deg,#FF6EC7,#B14AE0 35%,#5B2A9E 65%,#1A0526)', tiles: 'brightness(.6) invert(1) contrast(3) hue-rotate(200deg) saturate(.3) brightness(.7) sepia(.3) hue-rotate(260deg) saturate(2.6)' },
+  matrix: { name: 'Matrix', plus: true, warm: '#9CFFB0', accent: '#39FF14', route: '#00FF7F', third: '#1AAE4E', ink: '#001200', panel: 'rgba(0,16,4,.92)',
+    sky: 'linear-gradient(180deg,#012b10,#011a08 45%,#000d04 80%,#000)', tiles: 'brightness(.6) invert(1) contrast(3) hue-rotate(200deg) saturate(.3) brightness(.7) sepia(.5) hue-rotate(70deg) saturate(2.4)' }
 };
 const S = store.get('bn.settings', { theme: 'sunset', lang: navigator.language?.startsWith('fr') ? 'fr' : 'en', guide: 'maya', zones: true, filters: {} });
 const saveS = () => store.set('bn.settings', S);
@@ -777,7 +783,7 @@ const isNight = () => { const h = new Date().getHours(); return h >= 21 || h < 6
 const effTheme = () => S.autoNight && isNight() ? 'neon' : S.theme;
 let shownTheme = null;
 function applyTheme(id) {
-  S.theme = THEMES[id] ? id : 'sunset'; paintTheme();
+  S.theme = (THEMES[id] && !(THEMES[id].plus && !isPlus())) ? id : 'sunset'; paintTheme();
 }
 function paintTheme() {
   shownTheme = effTheme(); const t = THEMES[shownTheme], r = document.documentElement.style;
@@ -1445,6 +1451,7 @@ const TROPHIES = [
   ['🏆', 'Légende', 'Légende de la route', () => PRO.km >= 1000],
   ['📸', 'Chasseur', 'Chasseur de monuments', () => caps.length >= 10],
   ['🌙', 'Noctambule', 'Noctambule', () => PRO.night],
+  ['🤝', 'Sociable', 'As de la route', () => (PRO.rencontres || 0) >= 5],
 ];
 function earnedTrophies() { return TROPHIES.filter(t => { try { return t[3](); } catch { return false; } }); }
 function displayTitle() { const earned = [titleOf(myTerrCount()), ...earnedTrophies().map(t => t[2])]; return (PRO.title && earned.includes(PRO.title)) ? PRO.title : titleOf(myTerrCount()); }
@@ -1679,6 +1686,7 @@ function checkCrates() {
 
 // ================= Joueurs en direct =================
 const others = new Map();   // id -> { d, mr, mf }
+let metTimes = store.get('bn.met', {}); // radar social : id -> dernier croisement
 const otherHTML = (d, bearing) => `<div class="other">${Cars.carSVG(Live.clean(d.car, 10) || 'compact', Live.clean(d.col, 10) || 'coral', 34, (+d.h || 0) - bearing)}<span>${Live.clean(d.n, 16)} · ${Math.max(1, Math.min(99, +d.lvl || 1))}${d.cn ? ' · ' + Live.clean(d.cn, 16) : ''}</span></div>`;
 const wcell = (la, lo) => Math.floor(la * 10) + '_' + Math.floor(lo * 10);
 let lastPub = 0, lastPubLL = null, liveCells = '';
@@ -1739,6 +1747,15 @@ function showOther(d) {
   const id = Live.clean(d.id, 16); let o = others.get(id);
   if (!o) { o = {}; others.set(id, o); }
   o.d = d; o.seen = Date.now();
+  // Radar social : rencontre IRL quand on se croise (< 45 m)
+  if (pos && isFinite(+d.lat) && isFinite(+d.lng)) {
+    const dm = dist(pos.latitude, pos.longitude, +d.lat, +d.lng);
+    if (dm < 45 && Date.now() - (metTimes[id] || 0) > 216e5) {
+      metTimes[id] = Date.now(); store.set('bn.met', metTimes);
+      PRO.rencontres = (PRO.rencontres || 0) + 1; PRO.bonus = (PRO.bonus || 0) + 15; savePro(); refreshLevel();
+      FX.msg(); notif('🤝', 'Rencontre !', 'Tu as croisé ' + (Live.clean(d.n, 20) || 'un joueur') + ' en vrai · +15 XP', 'var(--route)');
+    }
+  }
   const ll = [+d.lng, +d.lat];
   if (!o.mr) { o.mr = htmlMarker(otherHTML(d, rmap.getBearing()), ll).addTo(rmap); o.mr.getElement().addEventListener('click', e => { e.stopPropagation(); openPlayer(id); }); } else { o.mr.setLngLat(ll); o.mr.getElement().innerHTML = otherHTML(d, rmap.getBearing()); }
   if (fmap) { if (!o.mf) { o.mf = htmlMarker(otherHTML(d, fmap.getBearing()), ll).addTo(fmap); o.mf.getElement().addEventListener('click', e => { e.stopPropagation(); openPlayer(id); }); } else { o.mf.setLngLat(ll); o.mf.getElement().innerHTML = otherHTML(d, fmap.getBearing()); } }
@@ -3775,8 +3792,8 @@ function renderSet() {
   seg('segOverlay', [['off', 'Coupé'], ['on', 'Activé']], S.overlay ? 'on' : 'off', v => { S.overlay = v === 'on'; liveTick(); });
   $('copyOverlay').style.display = S.overlay ? '' : 'none';
   renderFavs(); renderVoiceSel();
-  $('themes').innerHTML = Object.entries(THEMES).map(([id, t]) => `<button class="theme${id === S.theme ? ' sel' : ''}" data-t="${id}"><div class="swatch" style="background:${t.sky}"></div><div style="font-weight:800;font-size:14px">${t.name}</div><div class="muted">${id === S.theme ? 'Activé' : 'Gratuit pendant la bêta'}</div></button>`).join('');
-  $('themes').querySelectorAll('[data-t]').forEach(b => b.onclick = () => { applyTheme(b.dataset.t); renderSet(); });
+  $('themes').innerHTML = Object.entries(THEMES).map(([id, t]) => { const locked = t.plus && !isPlus(); return `<button class="theme${id === S.theme ? ' sel' : ''}" data-t="${id}" style="${locked ? 'opacity:.75' : ''}"><div class="swatch" style="background:${t.sky}"></div><div style="font-weight:800;font-size:14px">${t.plus ? '👑 ' : ''}${t.name}</div><div class="muted">${id === S.theme ? 'Activé' : locked ? 'BlipNav+' : 'Gratuit pendant la bêta'}</div></button>`; }).join('');
+  $('themes').querySelectorAll('[data-t]').forEach(b => b.onclick = () => { const t = THEMES[b.dataset.t]; if (t.plus && !isPlus()) { $('ovShop') && ($('ovShop').classList.add('on'), renderShop()); return notif('👑', 'Thème exclusif BlipNav+', 'Passe Membre+ pour débloquer « ' + t.name + ' ».', '#FFD166', false); } applyTheme(b.dataset.t); renderSet(); });
 }
 function renderVoiceSel() {
   loadVoices();
