@@ -28,7 +28,11 @@ button,input{font:inherit;color:inherit}
 .btn{flex:1;min-height:50px;border:0;border-radius:16px;background:var(--route);color:var(--ink);font-family:Bungee,system-ui;font-size:14px;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 10px;cursor:pointer}
 .btn.warm{background:var(--warm)}.btn.acc{background:var(--accent)}.btn.ghost{background:var(--panel);color:#fff;border:1px solid rgba(255,255,255,.15)}
 .btn:disabled{opacity:.45}
-.icon-btn{width:48px;height:48px;border-radius:16px;border:0;background:var(--panel);display:flex;align-items:center;justify-content:center;flex:none;color:#fff}
+.navItem{display:flex;flex-direction:column;align-items:center;gap:2px;flex:none}
+.navItem span{font:700 9px Inter,system-ui;color:rgba(255,255,255,.82);white-space:nowrap}
+#hudBtns{align-items:center;gap:4px;flex-wrap:nowrap}
+#hudBtns>.btn{padding:0 8px;font-size:13px;min-height:42px;flex:0 1 auto}
+.icon-btn{width:40px;height:40px;border-radius:16px;border:0;background:var(--panel);display:flex;align-items:center;justify-content:center;flex:none;color:#fff}
 .muted{color:rgba(255,255,255,.72);font-size:12px}
 #hud{position:fixed;inset:0;background:var(--sky);display:flex;flex-direction:column;gap:10px;padding:calc(env(safe-area-inset-top) + 12px) 14px calc(env(safe-area-inset-bottom) + 14px)}
 #radarWrap{flex:1;display:flex;align-items:center;justify-content:center;min-height:0}
@@ -237,11 +241,11 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
     <button class="btn" id="openMap">CARTE</button>
     <button class="btn warm" id="openBook"><span id="pts">0</span>&nbsp;PTS</button>
     <button class="btn acc" id="stopRoute" style="display:none">STOP</button>
-    <button class="icon-btn" id="openReport" aria-label="Signaler un événement" style="background:var(--warm)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" style="stroke:var(--ink)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg></button>
-    <button class="icon-btn" id="openChats" aria-label="Messages" style="position:relative"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg><span id="chatBadge"></span></button>
-    <button class="icon-btn" id="openFeed" aria-label="Fil BlipNav" style="position:relative;font-size:20px">🚗</button>
-    <button class="icon-btn" id="openCam" aria-label="Caméra embarquée"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.6"/></svg></button>
-    <button class="icon-btn" id="openSet" aria-label="Réglages"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg></button>
+    <div class="navItem"><button class="icon-btn" id="openReport" aria-label="Signaler un événement" style="background:var(--warm)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" style="stroke:var(--ink)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg></button><span>Signaler</span></div>
+    <div class="navItem"><button class="icon-btn" id="openChats" aria-label="Messages" style="position:relative"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg><span id="chatBadge"></span></button><span>Messages</span></div>
+    <div class="navItem"><button class="icon-btn" id="openFeed" aria-label="Fil BlipNav" style="position:relative;font-size:20px">🚗</button><span>Fil</span></div>
+    <div class="navItem"><button class="icon-btn" id="openCam" aria-label="Caméra embarquée"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.6"/></svg></button><span>Caméra</span></div>
+    <div class="navItem"><button class="icon-btn" id="openSet" aria-label="Réglages"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg></button><span>Réglages</span></div>
   </div>
 </div>
 
