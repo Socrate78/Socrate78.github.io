@@ -398,6 +398,7 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
 </div></div>
 <div class="overlay" id="ovChats" style="align-items:flex-start"><div class="sheet">
   <div class="d" style="font-size:24px;text-align:center">Messages</div>
+  <div id="preqSec" style="display:none"><div class="sec">Demandes d'ami</div><div class="pn" id="preqList"></div></div>
   <div class="sec">Mes crews</div>
   <div class="pn" id="crewList"></div>
   <button class="btn warm" id="newCrew">+ CRÉER UN CREW</button>
@@ -1600,7 +1601,8 @@ async function addByCode() {
     if (friends[id]) return toast(`${Live.clean(d.n, 16)} est déjà ton ami.`);
     const b = playerBits(d);
     convs.set(id, { ...b, k: d.k, st: 'out', viaCode: true, msgs: convs.get(id)?.msgs || [], unread: 0 }); saveConvs(); liveTick();
-    if (await send(id, { t: 'req', n: PRO.name, car: PRO.car, col: PRO.color, lvl: myLvl(), code: `${m[1]}#${m[2]}` })) { toast(`Demande envoyée à ${b.n} !`); $('addCode').value = ''; renderSocial(); }
+    await CK.ready; Live.pub('fr/' + id + '/' + Live.id, { n: PRO.name, k: CK.pub, car: PRO.car, col: PRO.color, lvl: myLvl(), code: `${m[1]}#${m[2]}` }, true);
+    toast(`Demande envoyée à ${b.n} ! Il pourra l'accepter même plus tard.`); $('addCode').value = ''; renderSocial();
   } };
   codeLook.timer = setTimeout(() => { if (codeLook?.key === key) { codeLook = null; liveTick(); reset(); toast("Code introuvable. Vérifie le pseudo et les 4 chiffres (ton ami doit avoir ouvert l'appli au moins une fois)."); } }, 8000);
   liveTick();
@@ -1608,7 +1610,7 @@ async function addByCode() {
 $('addCodeBtn').onclick = addByCode;
 $('copyCode').onclick = async () => { const c = myCode(); if (!c) return toast("Choisis d'abord ton pseudo dans l'écran PTS."); try { await navigator.clipboard.writeText(c); toast('Code copié !'); } catch { prompt('Ton code ami :', c); } };
 $('shareCode').onclick = () => { const c = myCode(); if (!c) return toast("Choisis d'abord ton pseudo dans l'écran PTS."); location.href = `sms:&body=${encodeURIComponent(`Ajoute-moi sur BlipNav : ${c}\n${location.origin}/blipnav/`)}`; };
-function chatTopics() { return [...(codeLook ? ['u/' + codeLook.key] : []), ...(S.chatOff && !convs.size && !Object.keys(friends).length && !copilot && !piloting && !$('ovCopilot').classList.contains('on') ? [] : ['dm/' + Live.id]), ...Object.keys(friends).map(f => 'p/' + f)]; }
+function chatTopics() { return [...(PRO.name ? ['fr/' + Live.id + '/+'] : []), ...(codeLook ? ['u/' + codeLook.key] : []), ...(S.chatOff && !convs.size && !Object.keys(friends).length && !copilot && !piloting && !$('ovCopilot').classList.contains('on') ? [] : ['dm/' + Live.id]), ...Object.keys(friends).map(f => 'p/' + f)]; }
 async function send(id, payload) {
   await CK.ready; const c = convs.get(id) || {}, pub = c.k || friends[id]?.k || crewKey(id) || (copilot?.id === id && copilot.k) || (piloting?.id === id && piloting.k) || others.get(id)?.d?.k;
   if (!pub || !Live.connected) { toast('Pas de connexion avec ce joueur pour le moment.'); return false; }
@@ -1927,7 +1929,43 @@ function broadcastCrew(cr) { for (const [mid, m] of Object.entries(cr.members)) 
 const crewOthers = cr => Object.entries(cr.members).filter(([mid, m]) => mid !== Live.id && m.st === 'in');
 
 // Listes
+let preq = store.get('bn.preq', []);
+const savePreq = () => store.set('bn.preq', preq);
+// Canal demandes d'ami (retenu sur le serveur : arrive au prochain lancement même si l'appli était fermée)
+Live.on((topic, d) => {
+  const m = topic.match(/^fr\/([^/]+)\/([^/]+)$/); if (!m || m[1] !== Live.id) return;
+  const from = m[2]; if (from === Live.id) return;
+  if (d.__deleted) { preq = preq.filter(r => r.id !== from); savePreq(); refreshPreq(); return; }
+  if (d.ok) {   // quelqu'un a accepté MA demande
+    if (!d.k) return; friends[from] = { n: Live.clean(d.n, 16), k: d.k, car: Live.clean(d.car, 10), col: Live.clean(d.col, 10) }; saveFriends(); liveTick();
+    Live.clear('fr/' + Live.id + '/' + from);   // nettoie l'accusé
+    const c = convs.get(from); if (c) { c.st = 'open'; saveConvs(); }
+    notif('🤝', 'Nouvel ami', `${friends[from].n} a accepté ta demande`, '#3DDC84'); return;
+  }
+  // demande entrante
+  if (!d.k || friends[from] || isBlocked(from)) return;
+  if (!preq.some(r => r.id === from)) {
+    preq.unshift({ id: from, n: Live.clean(d.n, 16), car: Live.clean(d.car, 10), col: Live.clean(d.col, 10), lvl: Math.max(1, +d.lvl || 1), k: d.k, ts: Date.now() });
+    savePreq(); FX && FX.msg(); notif('👋', 'Demande d\'ami', `${Live.clean(d.n, 16)} veut t\'ajouter`, 'var(--route)');
+  }
+  refreshPreq();
+});
+function refreshPreq() { renderChatBadge(); if ($('ovChats').classList.contains('on')) renderSocial(); }
+async function acceptPreq(id) {
+  const r = preq.find(x => x.id === id); if (!r) return;
+  friends[id] = { n: r.n, k: r.k, car: r.car, col: r.col }; saveFriends(); liveTick();
+  await CK.ready; Live.pub('fr/' + id + '/' + Live.id, { ok: 1, n: PRO.name, k: CK.pub, car: PRO.car, col: PRO.color }, true);
+  Live.clear('fr/' + Live.id + '/' + id);
+  preq = preq.filter(x => x.id !== id); savePreq(); refreshPreq();
+  notif('🤝', 'Nouvel ami', `${r.n} est maintenant ton ami`, '#3DDC84');
+}
+function refusePreq(id) { Live.clear('fr/' + Live.id + '/' + id); preq = preq.filter(x => x.id !== id); savePreq(); refreshPreq(); }
 function renderSocial() {
+  const sec = $('preqSec'); sec.style.display = preq.length ? '' : 'none';
+  if (preq.length) { $('preqList').innerHTML = preq.map(r => `<div class="row" style="padding:8px 0;border-bottom:1px solid rgba(255,255,255,.1);gap:8px">${Cars.carSVG(r.car || 'compact', r.col || 'coral', 30)}<div style="flex:1;min-width:0;font-weight:800">${esc(r.n)}<div class="muted">Niveau ${r.lvl} · veut t'ajouter</div></div><button class="btn warm" data-pok="${esc(r.id)}" style="flex:none;width:auto;padding:0 12px;min-height:38px">Accepter</button><button class="btn ghost" data-pno="${esc(r.id)}" style="flex:none;width:auto;padding:0 10px;min-height:38px;color:#fff">✕</button></div>`).join('');
+    $('preqList').querySelectorAll('[data-pok]').forEach(b => b.onclick = () => acceptPreq(b.dataset.pok));
+    $('preqList').querySelectorAll('[data-pno]').forEach(b => b.onclick = () => refusePreq(b.dataset.pno)); }
+
   $("myCode").textContent = myCode() || "choisis un pseudo dans PTS";
   const cl = Object.values(crews);
   $('crewList').innerHTML = cl.length ? cl.map(c => `<button data-crew="${esc(c.id)}" class="row" style="width:100%;background:none;border:0;border-bottom:1px solid rgba(255,255,255,.1);padding:10px 0;text-align:left"><div style="flex:1"><div style="font-weight:800">${esc(c.name)}</div><div class="muted">${Object.values(c.members).filter(m => m.st === 'in').map(m => esc(m.n)).join(', ')}</div></div></button>`).join('') : `<div class="muted">Aucun crew. Crée-en un avec tes amis.</div>`;
@@ -3341,7 +3379,7 @@ let feedCache = [];
 async function renderFeed() {
   const list = $('feedList'); feedCache = (await DB.all().catch(() => [])) || [];
   feedCache.sort((a, b) => b.ts - a.ts);
-  $('feedBanner').innerHTML = CFG.supabase ? '' : 'Pour l\'instant, tes publications restent sur ton téléphone. Le partage avec tous arrive bientôt.';
+  $('feedBanner').innerHTML = (S.feedPrivate ? '🔒 Compte privé : seuls tes amis verront tes publications. ' : '') + (CFG.supabase ? '' : 'Pour l\'instant, tes publications restent sur ton téléphone ; le partage arrive bientôt.');
   if (!feedCache.length) { list.innerHTML = '<div class="muted" style="text-align:center;padding:40px 10px">Aucune publication.<br>Touche « ＋ Publier » pour partager ton premier trajet ou une photo.</div>'; return; }
   list.innerHTML = '';
   for (const p of feedCache) {
