@@ -1462,7 +1462,7 @@ function pickAvatar() {
       catch { src = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error('img')); im.src = URL.createObjectURL(f); }); w = src.width; hh = src.height; }
       const c = document.createElement('canvas'); c.width = c.height = 240; const g = c.getContext('2d'); const s = Math.min(w, hh);
       g.drawImage(src, (w - s) / 2, (hh - s) / 2, s, s, 0, 0, 240, 240);
-      PRO.avatar = c.toDataURL('image/jpeg', .85); savePro(); renderProfile();
+      PRO.avatar = c.toDataURL('image/jpeg', .85); savePro(); renderProfile(); refreshHomeAvatar();
       notif('🙂', 'Photo de profil mise à jour', 'Évite tout contenu choquant ou obscène.', 'var(--route)', false);
     } catch (e) { toast('Photo illisible — essaie une capture d\'écran ou une autre image.'); }
   };
@@ -1581,6 +1581,12 @@ function renderGarage() {
 $('openGarage').onclick = () => { renderGarage(); $('ovGarage').classList.add('on'); };
 $('openTerr').onclick = () => { $('ovTerr').classList.add('on'); renderTerr(); terrSync(); };
 const isPlus = () => !!PRO.plus;
+function refreshHomeAvatar() {
+  const b = $('openBook'); if (!b) return;
+  if (PRO.avatar) { b.style.overflow = 'hidden'; b.style.padding = '0'; b.innerHTML = `<img src="${PRO.avatar}" style="width:100%;height:100%;object-fit:cover">`; }
+  else { b.style.overflow = ''; b.innerHTML = '👤'; }
+}
+refreshHomeAvatar();
 function renderShop() {
   $('shopStatus').innerHTML = isPlus() ? '<div style="font-size:30px">👑</div><b style="color:#FFD166">Tu es Membre BlipNav+</b><div class="muted">Merci de soutenir l\'appli !</div>' : '<div class="muted">Passe Membre+ pour débloquer les avantages ci-dessous.</div>';
   $('shopSub').style.display = isPlus() ? 'none' : 'block';
