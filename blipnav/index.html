@@ -239,7 +239,7 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
   </div>
   <div class="row" id="hudBtns">
     <button class="btn" id="openMap">CARTE</button>
-    <button class="btn warm" id="openBook"><span id="pts">0</span>&nbsp;PTS</button>
+    <div class="navItem"><button class="icon-btn" id="openBook" aria-label="Mon profil" style="background:var(--warm);color:#2A0F1F;font-size:20px">👤</button><span>Profil</span></div><span id="pts" style="display:none">0</span>
     <button class="btn acc" id="stopRoute" style="display:none">STOP</button>
     <div class="navItem"><button class="icon-btn" id="openReport" aria-label="Signaler un événement" style="background:var(--warm)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" style="stroke:var(--ink)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg></button><span>Signaler</span></div>
     <div class="navItem"><button class="icon-btn" id="openChats" aria-label="Messages" style="position:relative"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg><span id="chatBadge"></span></button><span>Messages</span></div>
@@ -277,6 +277,7 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
 </div>
 
 <div class="overlay" id="ovBook" style="align-items:flex-start"><div class="sheet">
+  <div class="row" style="align-items:center"><div class="d" style="font-size:24px;flex:1">Mon profil</div><button class="icon-btn" data-close="ovBook" aria-label="Fermer">✕</button></div>
   <div class="pn" style="display:flex;flex-direction:column;gap:8px">
     <div class="row"><div class="d" id="pfLvl" style="font-size:34px;line-height:1;color:var(--warm)">NIV 1</div><div style="flex:1"></div><div class="d" id="pfXp" style="font-size:16px">0 XP</div></div>
     <div class="xpbar"><i id="pfBar" style="width:0%"></i></div>
@@ -288,7 +289,7 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
       <div><div class="d" id="pfMon" style="font-size:20px">0</div><div class="muted">monuments</div></div>
     </div>
   </div>
-  <button class="btn warm" id="openGarage">MON GARAGE · PASS DE SAISON</button>
+  <button class="btn warm" id="openGarage">🚗 CHANGER MA VOITURE · GARAGE</button>
   <div class="pn" id="daily"></div>
   <div class="pn row" id="ecoBox" style="gap:12px"></div>
   <div class="row"><button class="btn" id="shareTrip">IMAGE DU TRAJET</button><button class="btn warm" id="replayTrip">REPLAY VIDÉO</button></div>
