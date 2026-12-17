@@ -2620,12 +2620,6 @@ function setTraffic(m) {
   m.addSource('traffic', { type: 'raster', tileSize: 256, attribution: 'Trafic © TomTom', tiles: [`https://api.tomtom.com/traffic/map/4/tile/flow/relative0/{z}/{x}/{y}.png?key=${encodeURIComponent(KEY.tomtom())}`] });
   const before = m.getLayer('road-names') ? 'road-names' : undefined;
   m.addLayer({ id: 'traffic', type: 'raster', source: 'traffic', paint: { 'raster-opacity': .9 } }, before);
-  if (!window._tfProbe) { window._tfProbe = true;
-    fetch(`https://api.tomtom.com/traffic/map/4/tile/flow/relative0/10/516/350.png?key=${encodeURIComponent(KEY.tomtom())}`, { mode: 'cors' })
-      .then(r => { if (!r.ok) notif('🚦', 'Trafic TomTom refusé', 'Code ' + r.status, '#FF5F6D', false); else window._tfOk = true; })
-      .catch(err => notif('🚦', 'Trafic TomTom bloqué', 'Le navigateur bloque l’accès (' + (err?.message || 'CORS') + ')', '#FF5F6D', false));
-  }
-  if (!m._tfErr) { m._tfErr = true; m.on('error', e => { if ((e.sourceId === 'traffic' || /tomtom/.test(e.error?.url || e.error?.message || '')) && !window._tfWarned) { window._tfWarned = true; const st = e.error?.status; notif('🚦', 'Trafic TomTom indisponible', st === 403 || st === 401 ? 'Clé refusée par TomTom (code ' + st + ')' : st === 429 ? 'Quota gratuit du jour atteint' : 'Erreur ' + (st || 'réseau'), '#FF5F6D', false); } }); }
 }
 function trafficUI() { $('tglTraffic').style.background = S.traffic !== false ? '#FF5F6D' : ''; }
 $('tglTraffic').onclick = () => {
