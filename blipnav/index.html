@@ -2579,10 +2579,12 @@ async function gatherCams() {
   const out = [];
   if (KEY.windy()) for (const r of [50, 250]) {
     try {
-      const j = await fetch(`https://api.windy.com/webcams/api/v3/webcams?nearby=${me[0].toFixed(4)},${me[1].toFixed(4)},${r}&limit=50&include=images,location,player,urls&lang=fr`, { headers: { 'x-windy-api-key': KEY.windy() } }).then(x => x.json());
+      const res = await fetch(`https://api.windy.com/webcams/api/v3/webcams?nearby=${me[0].toFixed(4)},${me[1].toFixed(4)},${r}&limit=50&include=images,location,player,urls&lang=fr`, { headers: { 'x-windy-api-key': KEY.windy() } });
+      if (!res.ok) { window._wErr = 'Windy a répondu ' + res.status + (res.status === 401 || res.status === 403 ? ' (clé ou domaine refusé)' : ''); break; }
+      const j = await res.json(); window._wErr = '';
       for (const w of j.webcams || []) if (w.location) out.push({ w, lat: w.location.latitude, lng: w.location.longitude });
       if (out.length >= 10) break;
-    } catch { break; }
+    } catch (e) { window._wErr = 'Windy injoignable (' + (e?.message || 'réseau') + ')'; break; }
   }
   const box = { getSouth: () => me[0] - 1.5, getNorth: () => me[0] + 1.5, getWest: () => me[1] - 2.2, getEast: () => me[1] + 2.2 };
   for (const c of await camsIn(box)) out.push({ p: { d: c[2], u: c[3], v: c[4] }, lat: c[0], lng: c[1] });
@@ -2599,7 +2601,8 @@ function showCamAt(i) {
 async function camNearest() {
   notif('📹', 'Recherche des caméras…', 'Les plus proches de toi d’abord', '#2F7BFF', false);
   camList = await gatherCams();
-  if (!camList.length) return notif('📹', 'Aucune caméra trouvée', 'Essaie une autre ville avec les raccourcis', '#2F7BFF', false);
+  if (!camList.length) return notif('📹', 'Aucune caméra trouvée', window._wErr || 'Essaie une autre ville avec les raccourcis', '#FF5F6D', false);
+  if (window._wErr) notif('📹', 'Webcams Windy indisponibles', window._wErr, '#FF5F6D', false);
   showCamAt(0);
 }
 $('w1Prev').onclick = () => showCamAt(camIdx - 1);
