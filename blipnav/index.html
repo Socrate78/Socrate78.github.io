@@ -803,6 +803,7 @@ const P = {
   bar: '<path d="M6 3h12l-6 8zM12 11v9M8 20h8"/>',
   market: '<path d="M3 4h3l2 11h11l2-8H7"/><circle cx="9" cy="19" r="1.5"/><circle cx="18" cy="19" r="1.5"/>',
   fuel: '<path d="M5 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16zM15 10h2a2 2 0 0 1 2 2v5M5 10h10"/>',
+  home: '<path d="M4 11V8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3M3 11a2 2 0 0 1 2 2v4h14v-4a2 2 0 0 1 2-2M5 17v3M19 17v3"/>',
   garage: '<path d="M14 6a4 4 0 0 0 5 5l-9 9a2 2 0 0 1-3-3l9-9a4 4 0 0 0-2-2z"/>',
   wash: '<path d="M3 15c3 0 3-2 6-2s3 2 6 2 3-2 6-2M3 19c3 0 3-2 6-2s3 2 6 2 3-2 6-2M12 3l3 5a3 3 0 1 1-6 0z"/>',
   bank: '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="3"/>',
@@ -821,6 +822,7 @@ const CATS = [
   ['cafe', 'Cafés', '#C98A4B', t => t.amenity === 'cafe'],
   ['bar', 'Bars', '#E040FB', t => /^(bar|pub)$/.test(t.amenity || '')],
   ['market', 'Supermarchés', '#12C99B', t => t.shop === 'supermarket'],
+  ['home', 'Meubles & déco', '#C77DFF', t => /^(furniture|doityourself|hardware|houseware|interior_decoration|kitchen|bed|carpet|curtain)$/.test(t.shop || '')],
   ['fuel', 'Stations-service', '#FFB000', t => t.amenity === 'fuel'],
   ['garage', 'Garages', '#90A4AE', t => t.shop === 'car_repair'],
   ['wash', 'Lavage auto', '#40C4FF', t => t.amenity === 'car_wash'],
@@ -834,8 +836,8 @@ const CAT = Object.fromEntries(CATS.map(c => [c[0], { label: c[1], color: c[2] }
 const glyph = (k, s, col = '#fff') => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="${col}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[k]}</svg>`;
 const blipHTML = (k, size, done) => `<div class="blip${done ? ' done' : ''}" style="position:relative;width:${size}px;height:${size}px;background:${CAT[k].color}">${glyph(k, Math.round(size * .5))}</div>`;
 const isOn = k => S.filters[k] !== false;
-const SING = { monument: 'Monument', beach: 'Plage', gym: 'Salle de sport', clothes: 'Vêtements', barber: 'Coiffeur', food: 'Restaurant', cafe: 'Café', bar: 'Bar', market: 'Supermarché', fuel: 'Station-service', garage: 'Garage', wash: 'Lavage auto', bank: 'Banque', hotel: 'Hôtel', pharmacy: 'Pharmacie', hospital: 'Hôpital', police: 'Police' };
-const NONAME = { monument: 'Monument mystère', beach: 'Plage secrète', gym: 'Salle de sport sans nom', clothes: 'Boutique de fringues', barber: 'Barbier du coin', food: 'Resto du quartier', cafe: 'Petit café', bar: 'Bar du coin', market: 'Supérette', fuel: 'Station-service', garage: 'Garage', wash: 'Lavage auto', bank: 'Banque', hotel: 'Hôtel', pharmacy: 'Pharmacie', hospital: 'Hôpital', police: 'Commissariat' };
+const SING = { monument: 'Monument', beach: 'Plage', gym: 'Salle de sport', clothes: 'Vêtements', barber: 'Coiffeur', food: 'Restaurant', cafe: 'Café', bar: 'Bar', market: 'Supermarché', home: 'Meubles & déco', fuel: 'Station-service', garage: 'Garage', wash: 'Lavage auto', bank: 'Banque', hotel: 'Hôtel', pharmacy: 'Pharmacie', hospital: 'Hôpital', police: 'Police' };
+const NONAME = { monument: 'Monument mystère', beach: 'Plage secrète', gym: 'Salle de sport sans nom', clothes: 'Boutique de fringues', barber: 'Barbier du coin', food: 'Resto du quartier', cafe: 'Petit café', bar: 'Bar du coin', market: 'Supérette', home: 'Magasin de meubles', fuel: 'Station-service', garage: 'Garage', wash: 'Lavage auto', bank: 'Banque', hotel: 'Hôtel', pharmacy: 'Pharmacie', hospital: 'Hôpital', police: 'Commissariat' };
 
 // Descriptions drôles : plusieurs variantes par type de lieu, choisies selon le lieu (toujours la même pour un lieu donné)
 const QUIPS = {
@@ -1117,7 +1119,7 @@ function loadArea(s, w, n, e, force) {
 }
 async function fetchPOIs(s, w, n, e, cells) {
   poiBusy = true; $('here').textContent = S.lang === 'en' ? 'LOADING…' : 'CHARGEMENT…';
-  const q = `[out:json][timeout:20][bbox:${s.toFixed(4)},${w.toFixed(4)},${n.toFixed(4)},${e.toFixed(4)}];(nwr["historic"~"^(monument|castle|memorial|ruins|city_gate|tower|archaeological_site|fort|manor|church)$"];nwr["natural"="beach"];nwr["leisure"="fitness_centre"];nwr["shop"~"^(clothes|hairdresser|barber|supermarket|car_repair)$"];nwr["amenity"~"^(restaurant|fast_food|cafe|bar|pub|fuel|car_wash|bank|pharmacy|hospital|police)$"];nwr["tourism"="hotel"];);out center tags 600;`;
+  const q = `[out:json][timeout:20][bbox:${s.toFixed(4)},${w.toFixed(4)},${n.toFixed(4)},${e.toFixed(4)}];(nwr["historic"~"^(monument|castle|memorial|ruins|city_gate|tower|archaeological_site|fort|manor|church)$"];nwr["natural"="beach"];nwr["leisure"="fitness_centre"];nwr["shop"~"^(clothes|hairdresser|barber|supermarket|car_repair|furniture|doityourself|hardware|houseware|interior_decoration|kitchen|bed|carpet|curtain)$"];nwr["amenity"~"^(restaurant|fast_food|cafe|bar|pub|fuel|car_wash|bank|pharmacy|hospital|police)$"];nwr["tourism"="hotel"];);out center tags 600;`;
   try {
     const j = await overpass(q), per = {}, cap = 25 * cells.length;
     for (const el of j.elements) {
@@ -1140,7 +1142,7 @@ function addPoi(p) {
   seenKey.set(k, p.id); poiById.set(p.id, p); return true;
 }
 // Icônes tirées directement des tuiles de la carte (disponibles partout, sans serveur à part)
-const SUB = { restaurant: 'food', fast_food: 'food', food_court: 'food', cafe: 'cafe', bar: 'bar', pub: 'bar', biergarten: 'bar', fuel: 'fuel', car_wash: 'wash', bank: 'bank',
+const SUB = { restaurant: 'food', fast_food: 'food', food_court: 'food', cafe: 'cafe', bar: 'bar', pub: 'bar', biergarten: 'bar', fuel: 'fuel', car_wash: 'wash', bank: 'bank', furniture: 'home', doityourself: 'home', hardware: 'home', houseware: 'home', interior_decoration: 'home', kitchen: 'home', bed: 'home', carpet: 'home', curtain: 'home',
   pharmacy: 'pharmacy', chemist: 'pharmacy', hospital: 'hospital', police: 'police', hotel: 'hotel', motel: 'hotel', clothes: 'clothes', fashion: 'clothes', boutique: 'clothes', shoes: 'clothes',
   hairdresser: 'barber', barber: 'barber', supermarket: 'market', convenience: 'market', car_repair: 'garage', fitness_centre: 'gym', sports_centre: 'gym',
   monument: 'monument', castle: 'monument', memorial: 'monument', ruins: 'monument', city_gate: 'monument', fort: 'monument', archaeological_site: 'monument', beach: 'beach', beach_resort: 'beach' };
