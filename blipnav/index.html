@@ -2783,14 +2783,14 @@ async function scanVehicle() {
   if (!cam.stream) { await camOpen(); if (!cam.stream) return; await new Promise(r => setTimeout(r, 800)); } if ($('scanFx').classList.contains('on')) return;
   const v = $('camVid'), cv = document.createElement('canvas'), vw = v.videoWidth, vh = v.videoHeight; if (!vw) return;
   const side = Math.min(vw, vh) * .8; cv.width = cv.height = 320; cv.getContext('2d').drawImage(v, (vw - side) / 2, (vh - side) / 2, side, side, 0, 0, 320, 320);
-  $('scanFx').classList.add('on'); FX.buzz([30, 50, 30, 50, 90]); navigator.vibrate && navigator.vibrate([30, 50, 30, 50, 90]); scanSound(); startEdgeScan(v);
+  $('scanFx').classList.add('on'); FX.buzz(40);
   const tStart = Date.now(); let res = null, err = false;
   const big = document.createElement('canvas'); big.width = vw; big.height = vh; big.getContext('2d').drawImage(v, 0, 0);
   const gP = S.geminiKey ? geminiCar(big) : CFG.scanProxy ? proxyCar(big) : Promise.resolve(null);
   try { const net = await getNet(); res = spotOf(await net.classify(cv, 5)); } catch { err = true; }
   const g0 = await gP; if (g0 && g0.vehicule !== false && g0.marque) { err = false; res = res || { key: 'sports car', p: .9 }; res.g = g0; }
   await new Promise(r => setTimeout(r, Math.max(0, 1600 - (Date.now() - tStart))));
-  $('scanFx').classList.remove('on'); stopEdgeScan();
+  $('scanFx').classList.remove('on');
   if (err) return notif('📡', 'Scanner indisponible', 'Vérifie ta connexion : le scanner se télécharge la 1re fois.', '#FF5F6D');
   if (!res) return notif('🔍', 'Aucun véhicule', 'Vise bien une voiture, une moto ou un camion.', '#9AA3B5');
   let [name, rar, base] = SPOT[res.key]; const g = res.g;
