@@ -567,6 +567,8 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
   <input id="ncName" maxlength="24" placeholder="Nom du crew (ex. : Les Nocturnes)" style="min-height:46px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);padding:10px 12px;font-size:16px;color:#fff">
   <div class="muted">Choisis les amis à inviter (6 personnes max). Chacun doit accepter.</div>
   <div id="ncFriends" style="display:flex;flex-direction:column;gap:6px"></div>
+  <div class="muted" style="margin-top:4px">Emblème du crew</div>
+  <div id="ncEmblems" style="display:flex;flex-wrap:wrap;gap:8px"></div>
   <button class="btn" id="ncCreate">CRÉER ET INVITER</button>
   <button class="btn ghost" data-close="ovNewCrew">ANNULER</button>
 </div></div>
@@ -1886,7 +1888,7 @@ const saveCrews = () => store.set('bn.crews', Object.fromEntries(Object.entries(
 const crewKey = id => { for (const c of Object.values(crews)) if (c.members[id]?.k) return c.members[id].k; return null; };
 const me = () => ({ n: PRO.name || 'Moi', k: CK.pub, car: PRO.car, col: PRO.color });
 const online = id => Date.now() - (friends[id]?.seen || 0) < 75000;
-let pendingFriend = {}, crewOpen = null;
+let pendingFriend = {}, crewOpen = null, ncEmblem = 'bolt', ncEmblemColor = 'coral';
 
 // Présence des amis (sans position) : « en ligne » quand l'appli est ouverte
 setInterval(() => { if (Object.keys(friends).length && Live.connected) Live.pub('p/' + Live.id, { on: 1, t: Date.now() }); }, 30000);
@@ -1956,14 +1958,28 @@ async function onSocial(id, fk, d) {
     case 'gleave': if (gcall?.cid === d.cid) dropPeer(id); return;
   }
 }
+const EMBLEMS = {
+  bolt: 'M13 2 4 14h6l-1 8 9-12h-6z',
+  shield: 'M12 2 4 5v6c0 5 3.5 8 8 11 4.5-3 8-6 8-11V5z',
+  skull: 'M12 2a8 8 0 0 0-5 14v3h3v-2h4v2h3v-3a8 8 0 0 0-5-14zM9 11a1.5 1.5 0 1 1 0 .01zM15 11a1.5 1.5 0 1 1 0 .01z',
+  flame: 'M12 2c1 4-3 5-3 9a3 3 0 0 0 6 0c0-2-1-3-1-3 2 1 3 3 3 5a5 5 0 0 1-10 0c0-5 5-7 5-11z',
+  crown: 'M3 7l4 4 5-7 5 7 4-4-2 12H5z',
+  star: 'M12 2l3 7h7l-5.5 4 2 7-6.5-4.5L5.5 20l2-7L2 9h7z',
+  wheel: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 5a5 5 0 1 1 0 10 5 5 0 0 1 0-10zm0 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',
+  diamond: 'M12 2 2 9l10 13L22 9z',
+  heart: 'M12 21s-8-5-8-11a4.5 4.5 0 0 1 8-3 4.5 4.5 0 0 1 8 3c0 6-8 11-8 11z',
+  spade: 'M12 2C9 7 4 9 4 13a4 4 0 0 0 7 3l-1 5h4l-1-5a4 4 0 0 0 7-3c0-4-5-6-8-11z',
+};
+function emblemSVG(id, color, size) { const p = EMBLEMS[id] || EMBLEMS.bolt; const c = (Cars.COLORS.find(x => x.id === color) || {}).hex || '#2EF2D0'; return `<svg width="${size}" height="${size}" viewBox="0 0 24 24"><path d="${p}" fill="${c}" stroke="#0008" stroke-width="0.6"/></svg>`; }
 function sanitizeCrew(c) {
   if (!c || typeof c.id !== 'string' || !c.members) return null;
   const members = {};
   for (const [mid, m] of Object.entries(c.members).slice(0, 7)) if (m && typeof m.k === 'string') members[Live.clean(mid, 16)] = { n: Live.clean(m.n, 16), k: m.k, car: Live.clean(m.car, 10), col: Live.clean(m.col, 10), st: m.st === 'in' ? 'in' : 'inv' };
   const color = Cars.COLORS.some(x => x.id === c.color && !x.loot) ? c.color : 'coral';
-  return { id: Live.clean(c.id, 24), name: Live.clean(c.name, 24) || 'Crew', owner: Live.clean(c.owner, 16), color, members };
+  const emblem = EMBLEMS[c.emblem] ? c.emblem : 'bolt';
+  return { id: Live.clean(c.id, 24), name: Live.clean(c.name, 24) || 'Crew', owner: Live.clean(c.owner, 16), color, emblem, members };
 }
-const crewPublic = cr => ({ id: cr.id, name: cr.name, owner: cr.owner, color: cr.color, members: cr.members });
+const crewPublic = cr => ({ id: cr.id, name: cr.name, owner: cr.owner, color: cr.color, emblem: cr.emblem || 'bolt', members: cr.members });
 function broadcastCrew(cr) { for (const [mid, m] of Object.entries(cr.members)) if (mid !== Live.id && m.st === 'in') send(mid, { t: 'crew-upd', crew: crewPublic(cr) }); }
 const crewOthers = cr => Object.entries(cr.members).filter(([mid, m]) => mid !== Live.id && m.st === 'in');
 
@@ -2007,7 +2023,7 @@ function renderSocial() {
 
   $("myCode").textContent = myCode() || "choisis un pseudo dans PTS";
   const cl = Object.values(crews);
-  $('crewList').innerHTML = cl.length ? cl.map(c => `<button data-crew="${esc(c.id)}" class="row" style="width:100%;background:none;border:0;border-bottom:1px solid rgba(255,255,255,.1);padding:10px 0;text-align:left"><div style="flex:1"><div style="font-weight:800">${esc(c.name)}</div><div class="muted">${Object.values(c.members).filter(m => m.st === 'in').map(m => esc(m.n)).join(', ')}</div></div></button>`).join('') : `<div class="muted">Aucun crew. Crée-en un avec tes amis.</div>`;
+  $('crewList').innerHTML = cl.length ? cl.map(c => `<button data-crew="${esc(c.id)}" class="row" style="width:100%;background:none;border:0;border-bottom:1px solid rgba(255,255,255,.1);padding:10px 0;text-align:left;gap:10px;align-items:center"><div style="flex:none;width:38px;height:38px;display:flex;align-items:center;justify-content:center">${emblemSVG(c.emblem || 'bolt', c.color, 36)}</div><div style="flex:1"><div style="font-weight:800">${esc(c.name)}</div><div class="muted">${Object.values(c.members).filter(m => m.st === 'in').map(m => esc(m.n)).join(', ')}</div></div></button>`).join('') : `<div class="muted">Aucun crew. Crée-en un avec tes amis.</div>`;
   $('crewList').querySelectorAll('[data-crew]').forEach(b => b.onclick = () => { $('ovChats').classList.remove('on'); openCrew(b.dataset.crew); });
   const fl = Object.entries(friends);
   $('friendList').innerHTML = fl.length ? fl.map(([id, f]) => `<div class="row" style="padding:8px 0;border-bottom:1px solid rgba(255,255,255,.1)"><span class="dot${online(id) ? ' on' : ''}"></span>${Cars.carSVG(f.car || 'compact', f.col || 'coral', 30)}<div style="flex:1;font-weight:800">${esc(f.n)}<div class="muted">${online(id) ? 'En ligne' : 'Hors ligne'}</div></div><button class="icon-btn" style="width:40px;height:40px" data-fchat="${esc(id)}" aria-label="Écrire à ${esc(f.n)}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg></button></div>`).join('')
@@ -2023,13 +2039,17 @@ $('newCrew').onclick = () => {
   const fl = Object.entries(friends);
   if (!fl.length) return toast("Ajoute d'abord des amis pour créer un crew.");
   $('ncName').value = ''; $('ncFriends').innerHTML = fl.map(([id, f]) => `<label class="row" style="gap:10px;font-weight:700"><input type="checkbox" value="${esc(id)}" style="width:22px;height:22px">${esc(f.n)}</label>`).join('');
+  ncEmblem = 'bolt'; ncEmblemColor = 'coral';
+  $('ncEmblems').innerHTML = Object.keys(EMBLEMS).map(k => `<button data-emb="${k}" style="width:46px;height:46px;border-radius:12px;background:var(--panel);border:2px solid transparent;padding:4px;display:flex;align-items:center;justify-content:center">${emblemSVG(k, ncEmblemColor, 34)}</button>`).join('');
+  const paint = () => $('ncEmblems').querySelectorAll('[data-emb]').forEach(b => { b.style.borderColor = b.dataset.emb === ncEmblem ? 'var(--route)' : 'transparent'; b.innerHTML = emblemSVG(b.dataset.emb, ncEmblemColor, 34); });
+  $('ncEmblems').querySelectorAll('[data-emb]').forEach(b => b.onclick = () => { ncEmblem = b.dataset.emb; paint(); }); paint();
   $('ovNewCrew').classList.add('on');
 };
 $('ncCreate').onclick = async () => {
   const ids = [...$('ncFriends').querySelectorAll('input:checked')].map(i => i.value).slice(0, 6);
   if (!ids.length) return toast('Choisis au moins un ami.');
   await CK.ready;
-  const cr = { id: Live.id + '-' + Date.now().toString(36), name: ($('ncName').value.trim() || 'Mon crew').slice(0, 24), owner: Live.id, color: ['coral', 'lagoon', 'mango', 'violet', 'lime', 'white', 'black'][Math.floor(Math.random() * 7)], members: { [Live.id]: { ...me(), st: 'in' } }, msgs: [] };
+  const cr = { id: Live.id + '-' + Date.now().toString(36), name: ($('ncName').value.trim() || 'Mon crew').slice(0, 24), owner: Live.id, color: ncEmblemColor, emblem: ncEmblem, members: { [Live.id]: { ...me(), st: 'in' } }, msgs: [] };
   S.activeCrew = cr.id; saveS();
   ids.forEach(id => cr.members[id] = { n: friends[id].n, k: friends[id].k, car: friends[id].car, col: friends[id].col, st: 'inv' });
   crews[cr.id] = cr; saveCrews();
@@ -2039,7 +2059,7 @@ $('ncCreate').onclick = async () => {
 function openCrew(cid) { crewOpen = cid; renderCrew(); $('ovCrew').classList.add('on'); }
 function renderCrew() {
   const cr = crews[crewOpen]; if (!cr) { $('ovCrew').classList.remove('on'); return; }
-  $('crName').textContent = cr.name;
+  $('crName').innerHTML = `<span style="display:inline-flex;vertical-align:middle;margin-right:8px">${emblemSVG(cr.emblem || 'bolt', cr.color, 30)}</span>${esc(cr.name)}`;
   $('crConvoy').textContent = convoy?.cid === cr.id ? (convoy.lead === Live.id ? 'ARRÊTER LE CONVOI' : 'QUITTER LE CONVOI') : 'LANCER UN CONVOI';
   $('crMembers').textContent = Object.entries(cr.members).map(([id, m]) => m.n + (m.st === 'inv' ? ' (invité)' : '')).join(', ');
   const wearing = S.activeCrew === cr.id, owner = cr.owner === Live.id;
@@ -2321,7 +2341,7 @@ function inviteToCrew(cid, id) {
 async function newCrewWith(id) {
   await CK.ready; const f = friends[id]; if (!f) return;
   S.activeCrew = null;
-  const cr = { id: Live.id + '-' + Date.now().toString(36), name: `${PRO.name} & ${f.n}`.slice(0, 24), owner: Live.id, color: ['coral', 'lagoon', 'mango', 'violet', 'lime', 'white', 'black'][Math.floor(Math.random() * 7)], members: { [Live.id]: { ...me(), st: 'in' }, [id]: { n: f.n, k: f.k, car: f.car, col: f.col, st: 'inv' } }, msgs: [] };
+  const cr = { id: Live.id + '-' + Date.now().toString(36), name: `${PRO.name} & ${f.n}`.slice(0, 24), owner: Live.id, color: 'lagoon', emblem: 'shield', members: { [Live.id]: { ...me(), st: 'in' }, [id]: { n: f.n, k: f.k, car: f.car, col: f.col, st: 'inv' } }, msgs: [] };
   crews[cr.id] = cr; S.activeCrew = cr.id; saveS(); saveCrews(); drawMe(); await send(id, { t: 'crew-inv', crew: crewPublic(cr), ...me() });
   toast(`Crew créé, invitation envoyée à ${f.n}.`); openCrew(cr.id);
 }
