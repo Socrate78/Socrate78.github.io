@@ -1292,17 +1292,26 @@ function openFull() {
       dropPin(e.lngLat.lat, e.lngLat.lng);
     });
     fmap.on('idle', () => harvest(fmap));
+    fmap.on('dragstart', () => { followCam = false; });
     let mvT = null; fmap.on('moveend', () => { clearTimeout(mvT); mvT = setTimeout(() => { drawPOIs(); loadView(false); loadWebcams(); if (wcOn) openCamView(); }, 400); });
   }
+  followCam = true;
   setTimeout(() => { fmap.resize(); if (pos) fmap.jumpTo({ center: [pos.longitude, pos.latitude] }); }, 30);
   renderChips(); drawPOIs(); drawRoute(); drawMeFull(); drawCar(); drawCrates(); drawEventsFull(); drawMeetsFull();
   for (const [oid, o] of others) if (!o.mf && o.d) { o.mf = htmlMarker(otherHTML(o.d, fmap.getBearing()), [+o.d.lng, +o.d.lat]).addTo(fmap); o.mf.getElement().addEventListener('click', e => { e.stopPropagation(); openPlayer(oid); }); }
 }
+let followCam = true;
 function drawMeFull() {
   if (!fmap || !pos) return;
   const html = myCar(40, heading - fmap.getBearing());
   if (!marks.fme) marks.fme = htmlMarker(html, [pos.longitude, pos.latitude]).addTo(fmap);
   else { marks.fme.setLngLat([pos.longitude, pos.latitude]); marks.fme.getElement().innerHTML = html; }
+  // Caméra suiveuse façon Waze : recentre + oriente vers la route
+  if (followCam && $('full') && $('full').classList.contains('on')) {
+    const moving = (pos.speed || 0) > 1.4 && typeof heading === 'number' && !isNaN(heading);
+    const b = moving ? heading : fmap.getBearing();
+    try { fmap.easeTo({ center: [pos.longitude, pos.latitude], bearing: b, duration: 600, easing: t => t }); } catch {}
+  }
 }
 $('openMap').onclick = () => openFull();
 $('closeMap').onclick = () => $('full').classList.remove('on');
@@ -1310,7 +1319,7 @@ $('toRadar').onclick = () => $('full').classList.remove('on');
 new MutationObserver(() => { $('toRadar').style.display = $('card').style.display === 'block' || $('results').style.display === 'block' ? 'none' : ''; }).observe($('card'), { attributes: true, attributeFilter: ['style'] });
 new MutationObserver(() => { $('toRadar').style.display = $('card').style.display === 'block' || $('results').style.display === 'block' ? 'none' : ''; }).observe($('results'), { attributes: true, attributeFilter: ['style'] });
 $('goBtn').onclick = () => $('full').classList.remove('on');
-$('meBtn').onclick = () => pos && fmap.easeTo({ center: [pos.longitude, pos.latitude], zoom: 16 });
+$('meBtn').onclick = () => { followCam = true; pos && fmap.easeTo({ center: [pos.longitude, pos.latitude], zoom: 16, bearing: heading || 0 }); };
 $('here').onclick = () => loadView(true);
 function renderChips() {
   $('chips').innerHTML = CATS.map(c => `<button class="chip${isOn(c[0]) ? '' : ' off'}" style="border-color:${isOn(c[0]) ? c[2] : 'transparent'}" data-c="${c[0]}"><span class="blip" style="width:22px;height:22px;background:${c[2]}">${glyph(c[0], 12)}</span>${c[1]}</button>`).join('');
