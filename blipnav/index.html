@@ -642,6 +642,7 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
   <div class="row" id="crColorRow" style="flex-wrap:wrap;gap:8px"></div>
   <div id="crMsgs" style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:6px 2px;min-height:200px"></div>
   <div class="row"><input id="crIn" maxlength="500" placeholder="Message au crew…" autocomplete="off" style="flex:1;min-width:0;min-height:48px;border-radius:24px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);padding:0 16px;font-size:16px;color:#fff">
+    <button class="icon-btn" id="crVoice" aria-label="Message vocal" style="border-radius:50%;background:var(--warm);font-size:20px">🎤</button>
     <button class="icon-btn" id="crSend" aria-label="Envoyer" style="border-radius:50%;background:var(--route)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" style="stroke:var(--ink)" stroke-width="2.6" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l16-8-6 16-2-6z"/></svg></button></div>
 </div></div>
 <div class="overlay" id="ovGCall" style="z-index:985;align-items:flex-start"><div class="sheet" style="align-items:center;text-align:center">
@@ -2197,16 +2198,50 @@ function renderCrew() {
     + (owner ? `<div style="display:flex;gap:6px;width:100%">${['coral', 'lagoon', 'mango', 'violet', 'lime', 'white', 'black'].map(c => `<button class="swc${cr.color === c ? ' sel' : ''}" style="width:30px;height:30px;background:${Cars.COLORS.find(x => x.id === c).hex}" data-cc="${c}" aria-label="Couleur du crew"></button>`).join('')}</div>` : '');
   $('crWear').onclick = () => { S.activeCrew = wearing ? null : cr.id; saveS(); drawMe(); lastPub = 0; liveTick(); renderCrew(); };
   $('crColorRow').querySelectorAll('[data-cc]').forEach(b => b.onclick = () => { cr.color = b.dataset.cc; saveCrews(); broadcastCrew(cr); drawMe(); lastPub = 0; renderCrew(); });
-  $('crMsgs').innerHTML = cr.msgs.map(m => `<div class="bub ${m.from === Live.id ? 'me' : 'them'}">${m.from === Live.id ? '' : `<b style="font-size:12px;color:var(--warm)">${esc(m.n)}</b><br>`}${esc(m.text)}<small>${new Date(m.ts).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</small></div>`).join('') || `<div class="muted" style="text-align:center">Dis bonjour à ton crew !</div>`;
+  renderCrewMsgs(cr);
+  loadCrewChat(cr.id);
+}
+let crChatCache = {};
+function renderCrewMsgs(cr) {
+  if ($('ovCrew') && !$('ovCrew').classList.contains('on')) return;
+  const remote = (crChatCache[cr.id] || []).map(m => ({ from: m.author_id, n: m.author, text: m.text, voice: m.voice_url, ts: new Date(m.created_at).getTime() }));
+  const seen = new Set(remote.map(m => m.ts + '|' + (m.text || m.voice || '')));
+  const local = (cr.msgs || []).filter(m => !seen.has(m.ts + '|' + (m.text || '')));
+  const all = [...remote, ...local].sort((a, b) => a.ts - b.ts);
+  $('crMsgs').innerHTML = all.map(m => `<div class="bub ${m.from === Live.id ? 'me' : 'them'}">${m.from === Live.id ? '' : `<b style="font-size:12px;color:var(--warm)">${esc(m.n || 'Membre')}</b><br>`}${m.voice ? `<audio src="${m.voice}" controls preload="none" style="max-width:200px;height:38px"></audio>` : esc(m.text)}<small>${new Date(m.ts).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</small></div>`).join('') || `<div class="muted" style="text-align:center">Dis bonjour à ton crew !</div>`;
   $('crMsgs').scrollTop = 1e9;
 }
+async function loadCrewChat(cid) {
+  if (!SB.on) return;
+  try { crChatCache[cid] = await SB.crewMsgs(cid); const cr = crews[crewOpen]; if (cr && cr.id === cid) renderCrewMsgs(cr); } catch {}
+}
+setInterval(() => { if ($('ovCrew') && $('ovCrew').classList.contains('on') && crewOpen) loadCrewChat(crewOpen); }, 5000);
 $('crBack').onclick = () => { crewOpen = null; $('ovCrew').classList.remove('on'); };
 async function crewSend() {
   const cr = crews[crewOpen], t = $('crIn').value.trim(); if (!cr || !t) return;
-  $('crIn').value = ''; cr.msgs.push({ from: Live.id, n: PRO.name, text: t.slice(0, 500), ts: Date.now() }); saveCrews(); renderCrew();
-  for (const [mid] of crewOthers(cr)) send(mid, { t: 'gmsg', cid: cr.id, text: t.slice(0, 500) });
+  $('crIn').value = ''; const txt = t.slice(0, 500);
+  cr.msgs.push({ from: Live.id, n: PRO.name, text: txt, ts: Date.now() }); saveCrews(); renderCrewMsgs(cr);
+  for (const [mid] of crewOthers(cr)) send(mid, { t: 'gmsg', cid: cr.id, text: txt });
+  if (SB.on) { await SB.crewPost({ crew_id: cr.id, author_id: Live.id, author: PRO.name || 'Membre', text: txt }); loadCrewChat(cr.id); }
 }
 $('crSend').onclick = crewSend;
+// Message vocal
+let crRec = null, crChunks = [];
+$('crVoice').onclick = async () => {
+  const cr = crews[crewOpen]; if (!cr) return;
+  if (crRec && crRec.state === 'recording') { crRec.stop(); return; }
+  if (!SB.on) return toast('Le serveur de crew n\'est pas connecté.');
+  let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { return toast('Micro refusé.'); }
+  crChunks = []; crRec = new MediaRecorder(stream);
+  crRec.ondataavailable = e => e.data.size && crChunks.push(e.data);
+  crRec.onstop = async () => {
+    stream.getTracks().forEach(t => t.stop()); $('crVoice').textContent = '🎤'; $('crVoice').style.background = 'var(--warm)';
+    const blob = new Blob(crChunks, { type: 'audio/webm' }); if (blob.size < 500) return;
+    toast('Envoi du vocal…');
+    try { const url = await SB.upload(blob, 'webm'); await SB.crewPost({ crew_id: cr.id, author_id: Live.id, author: PRO.name || 'Membre', voice_url: url }); loadCrewChat(cr.id); } catch (e) { toast('Vocal échoué.'); }
+  };
+  crRec.start(); $('crVoice').textContent = '⏹️'; $('crVoice').style.background = '#FF3B30'; FX.buzz(30); toast('Enregistrement… retouche 🎤 pour envoyer');
+};
 $('crIn').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); crewSend(); } });
 $('crLeave').onclick = () => {
   const cr = crews[crewOpen]; if (!cr || !confirm(`Quitter « ${cr.name} » ?`)) return;
@@ -2788,6 +2823,8 @@ const SB = (() => {
     async addComment(pid, author, text) { try { await fetch(base + '/rest/v1/comments', { method: 'POST', headers: h, body: JSON.stringify({ post_id: pid, author, text }) }); } catch {} },
     async feedBy(author) { const r = await fetch(base + '/rest/v1/posts?author_id=eq.' + encodeURIComponent(author) + '&kind=eq.post&order=created_at.desc&limit=40', { headers: h }); return r.ok ? r.json() : []; },
     async stories() { const r = await fetch(base + '/rest/v1/posts?kind=eq.story&expires_at=gt.' + new Date().toISOString() + '&order=created_at.asc&limit=200', { headers: h }); return r.ok ? r.json() : []; },
+    async crewMsgs(cid) { const r = await fetch(base + '/rest/v1/crew_msgs?crew_id=eq.' + encodeURIComponent(cid) + '&order=created_at.asc&limit=200', { headers: h }); return r.ok ? r.json() : []; },
+    async crewPost(row) { try { await fetch(base + '/rest/v1/crew_msgs', { method: 'POST', headers: h, body: JSON.stringify(row) }); } catch {} },
     async terrAll() { const r = await fetch(base + '/rest/v1/territory?order=updated_at.desc&limit=400', { headers: h }); return r.ok ? r.json() : []; },
     async terrSet(row) { try { await fetch(base + '/rest/v1/territory', { method: 'POST', headers: { ...h, Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify(row) }); } catch {} },
   };
