@@ -391,6 +391,10 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
     <button class="btn ghost" id="testVoice" style="min-height:44px">TESTER LA VOIX</button>
     <div class="muted">Pour une voix bien plus naturelle : Réglages de l'iPhone > Accessibilité > Contenu énoncé > Voix > Français, puis télécharge une voix « Premium » ou « Améliorée ». Elle apparaîtra ici en tête de liste (★★★).</div>
     <div class="muted">Pas de son ? Désactive le mode silencieux (bouton sur le côté de l'iPhone) et monte le volume.</div>
+    <b>Itinéraire</b>
+    <label class="row" style="gap:10px;font-weight:700"><input type="checkbox" id="avToll" style="width:22px;height:22px">Éviter les péages</label>
+    <label class="row" style="gap:10px;font-weight:700"><input type="checkbox" id="avMoto" style="width:22px;height:22px">Éviter les autoroutes</label>
+    <label class="row" style="gap:10px;font-weight:700"><input type="checkbox" id="avFerry" style="width:22px;height:22px">Éviter les ferries</label>
     <b>Alertes zones de contrôle</b><div class="seg" id="segZone"></div>
     <b>Alertes des signalements</b><div class="seg" id="segEv"></div>
     <div class="muted">En France, seules des « zones de contrôle » approximatives sont annoncées. Coupe les alertes dans les pays où elles sont interdites.</div>
@@ -1211,7 +1215,8 @@ const arrowFor = st => { const t = st.maneuver.type, m = st.maneuver.modifier ||
 async function calcRoute() {
   if (!dest || !pos || routeBusy) return; routeBusy = true; lastRoute = Date.now();
   try {
-    const j = await getJSON(`https://router.project-osrm.org/route/v1/driving/${pos.longitude},${pos.latitude};${dest.lng},${dest.lat}?overview=full&geometries=geojson&steps=true`);
+    const ex = [S.avoidToll && 'toll', S.avoidMotorway && 'motorway', S.avoidFerry && 'ferry'].filter(Boolean).join(',');
+    const j = await getJSON(`https://router.project-osrm.org/route/v1/driving/${pos.longitude},${pos.latitude};${dest.lng},${dest.lat}?overview=full&geometries=geojson&steps=true${ex ? '&exclude=' + ex : ''}`);
     const r = j.routes?.[0]; if (!r) throw 0;
     const first = !route;
     route = { coords: r.geometry.coordinates, dur: r.duration, len: r.distance, steps: r.legs[0].steps.map(s => ({ s, txt: instr(s), lat: s.maneuver.location[1], lng: s.maneuver.location[0] })) };
@@ -3737,6 +3742,7 @@ function renderSet() {
     $('vPitch').oninput = $('vRate').oninput = upd;
     $('vPitch').onchange = $('vRate').onchange = () => { upd(); say(line('hello')); };
     $('vReset').onclick = () => { if (S.vp) delete S.vp[g]; saveS(); renderSet(); say(line('hello')); }; }
+  [['avToll', 'avoidToll'], ['avMoto', 'avoidMotorway'], ['avFerry', 'avoidFerry']].forEach(([id, key]) => { const el = $(id); if (!el) return; el.checked = !!S[key]; el.onchange = () => { S[key] = el.checked; saveS(); if (dest && route) { route = null; calcRoute(); toast(el.checked ? 'Itinéraire recalculé' : 'Itinéraire recalculé'); } }; });
   seg('segZone', [['on', 'Activées'], ['off', 'Coupées']], S.zones ? 'on' : 'off', v => { S.zones = v === 'on'; });
   seg('segEv', [['on', 'Activées'], ['off', 'Coupées']], S.evAlerts === false ? 'off' : 'on', v => { S.evAlerts = v === 'on'; checkEvents(); });
   $('kTomtom').value = S.tomtomKey || ''; $('kWindy').value = S.windyKey || ''; $('kGemini').value = S.geminiKey || '';
