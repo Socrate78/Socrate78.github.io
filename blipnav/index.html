@@ -2676,7 +2676,7 @@ $('rvSend').onclick = () => {
   if (BAD.test(txt)) return toast('Reste respectueux : reformule ton avis.');
   const first = !reviews.get(rvOpen)?.get(Live.id);
   Live.pub(`rv/${rvOpen}/${Live.id}`, { by: PRO.name, s: rvStarsVal, txt, t: Date.now() }, true);
-  if (first) { PRO.bonus = (PRO.bonus || 0) + 5; savePro(); refreshLevel(); }
+  if (first) { PRO.bonus = (PRO.bonus || 0) + (isPlus() ? 10 : 5); savePro(); refreshLevel(); }
   $('ovReview').classList.remove('on'); toast(first ? 'Avis publié ! +5 XP' : 'Avis mis à jour.');
 };
 Live.on((topic, d) => {
@@ -2987,7 +2987,7 @@ function terrTick() {
     const row = { cell, owner_id: me.id, owner_name: me.name, owner_color: me.color, is_crew: !!me.crew, pts: myTerr[cell], updated_at: new Date().toISOString() };
     terrData[cell] = row; terrDraw();
     if (SB.on) SB.terrSet(row);
-    if (conquered) { PRO.bonus = (PRO.bonus || 0) + 30; savePro(); refreshLevel(); FX.zone(); notif('🏁', 'Quartier conquis !', 'Tu tiens ' + myTerrCount() + ' quartier(s) · +30 XP', 'var(--route)'); say(S.lang === 'en' ? 'Area conquered!' : 'Quartier conquis !'); }
+    if (conquered) { PRO.bonus = (PRO.bonus || 0) + (isPlus() ? 60 : 30); savePro(); refreshLevel(); FX.zone(); notif('🏁', 'Quartier conquis !', 'Tu tiens ' + myTerrCount() + ' quartier(s) · +30 XP', 'var(--route)'); say(S.lang === 'en' ? 'Area conquered!' : 'Quartier conquis !'); }
   }
 }
 function renderTerr() {
@@ -4013,7 +4013,7 @@ $('postSend').onclick = async () => {
   }
   const lp = await savePostLocal(blob, kind, cap, place);
   postBlob = null; $('ovPost').classList.remove('on'); $('ovClip').classList.remove('on');
-  PRO.bonus = (PRO.bonus || 0) + 10; savePro(); refreshLevel();
+  PRO.bonus = (PRO.bonus || 0) + (isPlus() ? 20 : 10); savePro(); refreshLevel();
   renderFeed();
   // Partage sur le fil commun (sauf si compte privé)
   if (SB.on && !S.feedPrivate) {
