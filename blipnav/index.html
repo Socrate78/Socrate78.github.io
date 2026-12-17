@@ -3576,7 +3576,7 @@ $('postSend').onclick = async () => {
       const url = await SB.upload(blob, kind === 'video' ? 'mp4' : 'jpg');
       await SB.add({ kind: 'post', author_id: Live.id, author: PRO.name || 'Anonyme', avatar: PRO.avatar || '', media_url: url, media_kind: kind === 'video' ? 'video' : 'photo', caption: cap, place, km: +(trip.km || 0).toFixed(1) });
       notif('🌍', 'Publié sur le fil', 'Tout le monde peut le voir · +10 XP', 'var(--route)');
-    } catch (e) { notif('📵', 'Publié en local', 'Le partage en ligne a échoué, réessaie plus tard.', '#E8A13A', false); }
+    } catch (e) { notif('📵', 'Partage en ligne échoué', 'Erreur : ' + (e && e.message || e) + ' — publié en local.', '#E8A13A', false); console.log('SB publish err', e); }
   } else { notif('🚗', S.feedPrivate ? 'Publié (compte privé)' : 'Publié sur ton fil', '+10 XP', 'var(--route)'); }
   renderFeed();
 };
