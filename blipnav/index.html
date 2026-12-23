@@ -904,31 +904,32 @@ let lastGeo = null, geoBusy = false;
 
 // ================= Voix =================
 // Répliques : plusieurs variantes par situation, tirées au hasard pour que ce soit vivant.
-// Maya : voix douce et charmeuse, joueuse. Kenzo : posé, street.
+// Maya : drôle, taquine, pétillante (pas « sexy »). Kenzo : posé, street, vanneur.
 const LINES = {
-  hello: { maya: [["Hey… c'est Maya. Installe-toi bien, je m'occupe de tout.", "Coucou toi. Ce soir, c'est moi qui te guide.", "Mmh, te revoilà. On part se balader ?"],
-                  ["Hey… it's Maya. Get comfy, I'll take care of everything.", "Hi you. Tonight, I'm the one guiding you.", "Mmh, you're back. Shall we go for a ride?"]],
-           kenzo: [["C'est Kenzo. Je te guide, toi tu conduis."], ["Kenzo here. I guide, you drive."]] },
-  start: { maya: [["Direction {n}. {m} minutes, rien que toi et moi.", "On file vers {n}… {m} minutes, laisse-toi porter.", "{n} ? Bon choix. {m} minutes, et je ne te lâche pas."],
-                  ["Heading to {n}. {m} minutes, just you and me.", "Off to {n}… {m} minutes, just let me lead.", "{n}? Good choice. {m} minutes, and I'm not letting go."]],
-           kenzo: [["Cap sur {n}. Compte {m} minutes. On lâche rien."], ["Heading to {n}. About {m} minutes. Stay sharp."]] },
-  inD: { maya: [["Dans {d}… {i}", "Doucement… dans {d}, {i}", "Écoute-moi bien : dans {d}, {i}"], ["In {d}… {i}", "Easy now… in {d}, {i}", "Listen to me: in {d}, {i}"]],
-         kenzo: [["Dans {d}, {i}"], ["In {d}, {i}"]] },
-  now: { maya: [["Maintenant… {i}", "C'est ici, mon cœur. {i}", "Là. {i}"], ["Now… {i}", "Right here, darling. {i}", "There. {i}"]],
-         kenzo: [["Maintenant. {i}"], ["Now. {i}"]] },
-  arrived: { maya: [["On est arrivés… dommage, j'aimais bien rouler avec toi.", "Terminus. Tu conduis plutôt bien, tu sais.", "Arrivé. Reviens vite me voir."],
-                     ["We're here… shame, I was enjoying the ride.", "Last stop. You drive pretty well, you know.", "Arrived. Come back soon."]],
-             kenzo: [["On y est. Bien joué."], ["We're here. Nice driving."]] },
-  zone: { maya: [["Zone de contrôle droit devant… on la joue discret, chéri.", "Mode ange activé. Zone de contrôle en vue.", "Pas de course-poursuite aujourd'hui. Lève le pied, beau gosse.", "Zéro étoile au compteur… on garde ça comme ça. Zone de contrôle.", "On ralentit, on sourit, on passe. Zone de contrôle."],
-                 ["Speed check ahead… let's play it cool, babe.", "Angel mode on. Speed check zone ahead.", "No car chase today. Ease off, handsome.", "Zero stars on the clock… let's keep it that way.", "Slow down, smile, cruise by. Speed check zone."]],
-          kenzo: [["Zone de contrôle. Pied léger, regard innocent.", "Ralentis, frérot. On n'est pas dans un film.", "Zone de contrôle. Zéro étoile, on reste à zéro.", "Tranquille, mon gars. Contrôle en vue."],
-                  ["Speed check. Light foot, innocent face.", "Slow down, bro. This isn't a movie.", "Speed check zone. Zero stars, stay at zero.", "Easy, man. Check zone ahead."]] },
-  fast: { maya: [["Hé… pas si vite. C'est {l} ici, prends ton temps avec moi.", "Tout doux. Limité à {l}. Je préfère quand tu restes prudent."], ["Hey… not so fast. It's {l} here, take your time with me.", "Easy. The limit is {l}. I like it when you're careful."]],
-          kenzo: [["Doucement. C'est limité à {l}."], ["Easy. Limit is {l}."]] },
-  mon: { maya: [["Oh… {n}, juste là. Tu me prends une jolie photo ?", "Regarde à côté de toi : {n}. Une photo, et je t'offre des points."], ["Oh… {n}, right there. Take a pretty picture for me?", "Look next to you: {n}. One photo, and the points are yours."]],
-         kenzo: [["Monument repéré : {n}. Sors le téléphone."], ["Landmark spotted: {n}. Grab your phone."]] },
-  pts: { maya: [["Plus {p} points… j'adore ta collection.", "{p} points de plus. Tu me fais craquer."], ["Plus {p} points… I love your collection.", "{p} more points. You're making me blush."]],
-         kenzo: [["Plus {p} points. Propre."], ["Plus {p} points. Clean."]] }
+  hello: { maya: [["C'est Maya, ta copilote préférée. Et la seule, accessoirement.", "Coucou ! Ceinture ? Super. On y va.", "Me revoilà. Essaie de pas rater tous les virages cette fois.", "Bonjour toi. Moteur, action, et surtout : écoute-moi.", "Maya aux commandes. Enfin, à la parole, c'est toi qui conduis."],
+                  ["It's Maya, your favorite co-pilot. The only one, technically.", "Hi! Seatbelt? Great. Let's roll.", "I'm back. Try not to miss every turn this time.", "Hey you. Engine on, and most importantly: listen to me."]],
+           kenzo: [["C'est Kenzo. Je parle, tu conduis, tout roule.", "Yo. Kenzo au micro, direction le bitume.", "Kenzo est là. Détends-toi, je gère le trajet."], ["Kenzo here. I talk, you drive, we're good.", "Yo. Kenzo on the mic, let's hit the road."]] },
+  start: { maya: [["Direction {n}, {m} minutes. Playlist prête ? Moi oui.", "On file vers {n} ! {m} minutes de bonheur… ou de bouchons, on verra.", "{n} dans {m} minutes. Spoiler : on va y arriver.", "Cap sur {n}. {m} minutes, et zéro excuse pour se perdre."],
+                  ["Heading to {n}, {m} minutes. Playlist ready? I am.", "Off to {n}! {m} minutes of joy… or traffic, we'll see.", "{n} in {m} minutes. Spoiler: we'll make it."]],
+           kenzo: [["Cap sur {n}. {m} minutes. On lâche rien.", "Direction {n}, {m} minutes. Tranquille."], ["Heading to {n}. About {m} minutes. Stay sharp."]] },
+  inD: { maya: [["Dans {d}, {i}", "Prépare-toi : dans {d}, {i}", "Dans {d}, {i} Pas de panique.", "Alors… dans {d}, {i}"], ["In {d}, {i}", "Get ready: in {d}, {i}", "In {d}, {i} No stress."]],
+         kenzo: [["Dans {d}, {i}", "Dans {d}, {i} Tranquille."], ["In {d}, {i}"]] },
+  now: { maya: [["Maintenant : {i}", "C'est ici ! {i}", "Allez, {i}", "Go : {i}"], ["Now: {i}", "Right here! {i}", "There you go: {i}"]],
+         kenzo: [["Maintenant. {i}", "Là. {i}"], ["Now. {i}"]] },
+  arrived: { maya: [["Arrivé ! Et en un seul morceau, bravo.", "Terminus. Tu conduis bien… pour un humain.", "On y est ! Pense à couper le moteur, champion.", "Destination atteinte. Je te mets 5 étoiles."],
+                     ["Arrived! In one piece too, nice.", "Last stop. You drive well… for a human.", "We made it! Don't forget the handbrake, champ."]],
+             kenzo: [["On y est. Bien joué.", "Arrivé. Propre."], ["We're here. Nice driving."]] },
+  zone: { maya: [["Zone de contrôle devant. On joue les anges.", "Contrôle en vue : lève le pied, fais ton plus beau sourire.", "Zone de contrôle. Aujourd'hui, on est le conducteur le plus sage de France.", "Radar possible devant. On ralentit, l'air de rien.", "Zone de contrôle droit devant. Mode tortue : activé."],
+                 ["Speed check ahead. Let's play angels.", "Check zone: ease off, best smile on.", "Speed check. Today we're the calmest driver in town.", "Possible camera ahead. Slow down, casually."]],
+          kenzo: [["Zone de contrôle. Pied léger, regard innocent.", "Ralentis frérot, c'est pas un film d'action.", "Contrôle en vue. On reste clean.", "Zone de contrôle. Mollo sur la pédale."],
+                  ["Speed check. Light foot, innocent face.", "Slow down bro, it's not an action movie.", "Check zone. Stay clean."]] },
+  fast: { maya: [["Oups, {l}, c'est la limite ici.", "Petit excès ! On est à {l} max.", "Hé, pilote de F1, c'est {l} ici.", "On lève le pied : limité à {l}.", "Doucement, {l} au compteur suffit."],
+                 ["Oops, {l} is the limit here.", "Little speeding there! {l} max.", "Hey, F1 driver, it's {l} here.", "Ease off: limit is {l}."]],
+          kenzo: [["Doucement, c'est {l} ici.", "Lève le pied, limité à {l}.", "Mollo, {l} max."], ["Easy, it's {l} here.", "Ease off, limit is {l}."]] },
+  mon: { maya: [["Oh, {n} juste là ! Une photo ?", "Regarde : {n}. Clique, ça rapporte des points.", "{n} à côté de toi. Immortalise ça."], ["Oh, {n} right there! A photo?", "Look: {n}. Snap it, it's points."]],
+         kenzo: [["Monument repéré : {n}. Sors le tél.", "{n} en vue. Une photo, des points."], ["Landmark spotted: {n}. Grab your phone."]] },
+  pts: { maya: [["Plus {p} points ! Tu gères.", "{p} points de plus. Collectionneur né.", "+{p} points. On continue comme ça !"], ["Plus {p} points! Nice.", "{p} more points. Born collector."]],
+         kenzo: [["Plus {p} points. Propre.", "+{p}. Nickel."], ["Plus {p} points. Clean."]] }
 };
 function line(key, vars = {}) { const opts = LINES[key][S.guide][S.lang === 'en' ? 1 : 0], t = opts[Math.floor(Math.random() * opts.length)]; return t.replace(/\{(\w)\}/g, (_, k) => vars[k] ?? ''); }
 let voices = [];
@@ -952,17 +953,21 @@ function say(text) {
   const lang = S.lang === 'en' ? 'en' : 'fr';
   const cands = voices.filter(v => v.lang.toLowerCase().startsWith(lang));
   const v = pickVoice(S.guide, lang);
-  if (!say.primed) { try { speechSynthesis.cancel(); } catch {} say.primed = true; }
-  if (speechSynthesis.speaking && text.length > 60) speechSynthesis.cancel();
+  // une seule annonce à la fois : on coupe la précédente pour éviter les chevauchements
+  // qui font « accélérer » ou dérailler la voix sur iOS.
+  try { speechSynthesis.cancel(); } catch {}
+  say.primed = true;
   const u = new SpeechSynthesisUtterance(text);
   u.volume = 1; say.last = u;   // garder une référence : sinon iOS peut couper la voix
   u.onerror = e => { if (say.debug) toast('Voix bloquée : ' + (e.error || 'inconnue')); };
   u.onstart = () => { if (say.debug) toast('La voix parle…'); };
   if (v) u.voice = v; u.lang = v?.lang || (lang === 'en' ? 'en-US' : 'fr-FR');
-  // voix plus naturelle : pas de pitch extrême, débit un peu plus posé
+  // débit et hauteur bornés : fin de la voix accélérée, même si de vieux réglages sont stockés
   const vp = (S.vp || {})[S.guide] || {};
-  u.pitch = vp.p ?? (S.guide === 'kenzo' ? .92 : 1.02); u.rate = vp.r ?? (S.guide === 'kenzo' ? .96 : .9);
-  speechSynthesis.speak(u);
+  const clamp = (x, lo, hi, d) => (typeof x === 'number' && isFinite(x)) ? Math.min(hi, Math.max(lo, x)) : d;
+  u.pitch = clamp(vp.p, 0.8, 1.2, S.guide === 'kenzo' ? 0.95 : 1.05);
+  u.rate = clamp(vp.r, 0.85, 1.08, 0.98);
+  try { speechSynthesis.speak(u); } catch {}
 }
 
 // ================= Cartes =================
@@ -3844,7 +3849,8 @@ function onPos(p) {
   loadPOIs(pos.latitude, pos.longitude); loadRoad(pos.latitude, pos.longitude); reverseGeo(pos.latitude, pos.longitude);
   // limitation
   const l = nearestLimit(pos.latitude, pos.longitude), over = l && kmh > l + 5;
-  if (over && !$('speedBox').classList.contains('over')) say(line('fast', { l }));
+  // anti-répétition : une annonce au franchissement, puis silence 30 s minimum
+  if (over && !$('speedBox').classList.contains('over') && Date.now() - (onPos.lastFast || 0) > 30000) { say(line('fast', { l })); onPos.lastFast = Date.now(); }
   $('speedBox').classList.toggle('over', !!over);
   $('lim').style.display = l ? 'flex' : 'none'; if (l) $('lim').textContent = l; limit = l;
   // zones de contrôle (distance arrondie, devant soi seulement)
