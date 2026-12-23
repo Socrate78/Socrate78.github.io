@@ -114,7 +114,7 @@ body.camOn #camBar{bottom:calc(env(safe-area-inset-bottom) + 90px)}
 body.camOn.dual #camVid2{display:block}
 body.camOn #hud{background:transparent}
 body.camOn #hud::before{content:'';position:fixed;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.35),rgba(0,0,0,0) 30%,rgba(0,0,0,0) 65%,rgba(0,0,0,.55));pointer-events:none;z-index:-1}
-#pip{position:fixed;right:10px;top:calc(env(safe-area-inset-top) + 64px);z-index:960;display:none;flex-direction:column;gap:8px}
+#pip{touch-action:none;position:fixed;right:10px;top:calc(env(safe-area-inset-top) + 64px);z-index:960;display:none;flex-direction:column;gap:8px}
 body.inCall #pip.has{display:flex}
 #pip video{width:96px;height:128px;object-fit:cover;border-radius:14px;border:2px solid var(--route);background:#000;box-shadow:0 6px 18px rgba(0,0,0,.45)}
 #pip video.self{width:72px;height:96px;border-color:#fff;transform:scaleX(-1)}
@@ -170,6 +170,11 @@ body.camOn #camBar{display:flex}
 #clSelf{position:absolute;right:10px;bottom:10px;width:30%;border-radius:12px;border:2px solid #fff;display:none;transform:scaleX(-1)}
 #clSelf.on{display:block}
 #clSelf.back{transform:none}
+/* Caméras déplaçables : .big = plein cadre, .pipv = vignette que l'on fait glisser */
+#clVidWrap video{transition:opacity .15s}
+#clVidWrap .big{position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:0;z-index:1}
+#clVidWrap .pipv{position:absolute;inset:auto;width:32%;height:auto;aspect-ratio:3/4;object-fit:cover;border-radius:12px;border:2px solid #fff;z-index:2;touch-action:none;cursor:grab;box-shadow:0 6px 18px rgba(0,0,0,.5)}
+#clVidWrap .pipv.tl{left:10px;top:10px}#clVidWrap .pipv.tr{right:10px;top:10px}#clVidWrap .pipv.bl{left:10px;bottom:10px}#clVidWrap .pipv.br{right:10px;bottom:10px}
 #camsChip{position:absolute;left:-4px;top:40px;z-index:700;height:34px;border-radius:12px;background:#2F7BFF;border:0;color:#fff;display:flex;align-items:center;gap:5px;padding:0 10px;font:400 12px Bungee,system-ui}
 #lvlChip{position:absolute;left:-4px;bottom:-4px;z-index:700;height:40px;border-radius:12px;background:var(--panel);display:flex;align-items:center;padding:0 10px;font:400 13px Bungee,system-ui;color:var(--warm)}
 .other{display:flex;flex-direction:column;align-items:center;pointer-events:none}
@@ -194,6 +199,13 @@ body.camOn #camBar{display:flex}
 #gGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%}
 .tile{position:relative;aspect-ratio:3/4;border-radius:16px;overflow:hidden;background:#1b1535;display:flex;align-items:center;justify-content:center}
 .tile video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.tile{cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;border:3px solid transparent;transition:transform .15s}
+.tile video{pointer-events:none}
+.tile.mirror video{transform:scaleX(-1)}
+#gGrid.spot{grid-template-columns:repeat(3,minmax(0,1fr))}
+#gGrid.spot .tile.main{grid-column:1/-1;aspect-ratio:auto;height:38vh;border-color:var(--route)}
+.tile.drag{z-index:9;opacity:.9;transition:none;box-shadow:0 12px 30px rgba(0,0,0,.6);pointer-events:none}
+.tile.over{border-color:var(--warm)}
 .tile span{position:absolute;left:8px;bottom:8px;background:rgba(0,0,0,.65);padding:2px 8px;border-radius:99px;font-size:12px;font-weight:700;z-index:2}
 .dot{width:9px;height:9px;border-radius:50%;background:#666;flex:none}.dot.on{background:#3DDC84;box-shadow:0 0 6px #3DDC84}
 .sec{font:400 15px Bungee,system-ui;margin:6px 0 2px}
@@ -515,6 +527,7 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
 <div class="overlay" id="ovCall" style="z-index:980"><div class="sheet" style="align-items:center;text-align:center">
   <div id="clVidWrap"><video id="clVideo" playsinline autoplay muted></video><video id="clSelf" playsinline autoplay muted></video></div>
   <div id="clCar"></div><div class="d" id="clName" style="font-size:26px"></div><div id="clState" style="font-weight:700"></div>
+  <div class="muted" id="clHint" style="display:none">Touche la vignette pour échanger les caméras, ou glisse-la dans un autre coin.</div>
   <div class="row" style="width:100%"><button class="btn ghost" id="clCam" style="display:none;color:#fff;min-height:44px">CAMÉRA</button><button class="btn ghost" id="clFlip" style="display:none;color:#fff;min-height:44px">RETOURNER</button><button class="btn ghost" id="clDual" style="display:none;color:#fff;min-height:44px">DOUBLE</button></div>
   <button class="btn ghost" id="clMin" style="width:100%;color:#fff;min-height:44px">RÉDUIRE · VOIR LE RADAR</button>
   <div class="row" style="width:100%"><button class="btn" id="clAccept" style="background:#3DDC84">DÉCROCHER</button><button class="btn" id="clMute" style="display:none;background:var(--panel);color:#fff">MICRO</button><button class="btn" id="clHang" style="background:#FF3B30;color:#fff">RACCROCHER</button></div>
@@ -684,8 +697,10 @@ body.inCall #hud{padding-top:calc(env(safe-area-inset-top) + 66px)}
 <div class="overlay" id="ovGCall" style="z-index:985;align-items:flex-start"><div class="sheet" style="align-items:center;text-align:center">
   <div class="d" id="gcTitle" style="font-size:22px"></div><div class="muted" id="gcState"></div>
   <div id="gGrid"></div>
+  <div class="muted">Touche une caméra pour la mettre en grand. Maintiens-la puis glisse pour la changer de place.</div>
   <button class="btn ghost" id="gcMin" style="width:100%;color:#fff;min-height:44px">RÉDUIRE · RADAR + VIDÉO</button>
-  <div class="row" style="width:100%"><button class="btn ghost" id="gcMic" style="color:#fff">MICRO</button><button class="btn ghost" id="gcCam" style="color:#fff">CAMÉRA</button><button class="btn" id="gcHang" style="background:#FF3B30;color:#fff">QUITTER</button></div>
+  <div class="row" style="width:100%"><button class="btn ghost" id="gcMic" style="color:#fff">MICRO</button><button class="btn ghost" id="gcCam" style="color:#fff">CAMÉRA</button><button class="btn ghost" id="gcFlip" style="color:#fff">RETOURNER</button></div>
+  <div class="row" style="width:100%"><button class="btn" id="gcHang" style="background:#FF3B30;color:#fff">QUITTER</button></div>
   <div class="muted">Appel de groupe chiffré, jusqu'à 6 personnes. Sur certains réseaux 4G/5G, la connexion peut échouer : essaie en Wi-Fi.</div>
 </div></div>
 <div class="overlay" id="ovReview"><div class="sheet pn">
@@ -2012,7 +2027,7 @@ function makePC(id) {
   pc.ontrack = e => {
     if (e.track.kind === 'video') {
       const v = $('clVideo'), t = e.track; v.srcObject = new MediaStream([t]);
-      const show = call.showRemote = on => { $('clVidWrap').classList.toggle('on', on || !!call?.cam); $('clVideo').style.visibility = on ? 'visible' : 'hidden'; $('clCar').style.display = on ? 'none' : ''; };
+      const show = call.showRemote = on => { $('clVidWrap').classList.toggle('on', on || !!call?.cam); $('clVideo').style.visibility = on ? 'visible' : 'hidden'; $('clCar').style.display = on ? 'none' : ''; camLayout(); };
       t.onunmute = () => { if (call?.remoteCam !== false) show(true); v.play().catch(() => {}); }; t.onmute = () => show(false); t.onended = () => show(false); show(!t.muted);
       return;
     }
@@ -2092,8 +2107,38 @@ async function setCallCam(on, facing, dual) {
   call.cam = on; call.facing = facing || 'user'; send(call.id, { t: 'cam', on: on ? 1 : 0 });
   $('clSelf').srcObject = call.camTrack ? new MediaStream([call.camTrack]) : null; $('clSelf').classList.toggle('on', !!on); $('clSelf').classList.toggle('back', call.facing === 'environment');
   $('clVidWrap').classList.toggle('on', !!on || $('clVideo').style.visibility === 'visible');
-  $('clCam').textContent = on ? 'COUPER LA CAMÉRA' : 'CAMÉRA'; callUI(call.state);
+  $('clCam').textContent = on ? 'COUPER LA CAMÉRA' : 'CAMÉRA'; callUI(call.state); camLayout();
 }
+// Disposition libre : qui est en grand, et dans quel coin se trouve la vignette
+let camSwap = false, camCorner = store.get('bn.camCorner', 'br');
+function camLayout() {
+  const far = $('clVideo'), self = $('clSelf'), farOn = far.style.visibility === 'visible', selfOn = !!call?.cam;
+  const selfBig = selfOn && (camSwap || !farOn);            // seul à l'image : on se voit en grand
+  far.className = selfBig ? 'pipv ' + camCorner : 'big';
+  self.className = (selfOn ? 'on ' : '') + (call?.facing === 'environment' ? 'back ' : '') + (selfBig ? 'big' : 'pipv ' + camCorner);
+  $('clHint').style.display = farOn && selfOn ? '' : 'none';
+}
+(() => {
+  const wrap = $('clVidWrap'); let d = null;
+  wrap.addEventListener('pointerdown', e => {
+    const v = e.target.closest('.pipv'); if (!v) return;
+    const r = v.getBoundingClientRect(); d = { v, x: e.clientX, y: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top, moved: false };
+    try { v.setPointerCapture(e.pointerId); } catch {}
+  });
+  wrap.addEventListener('pointermove', e => {
+    if (!d) return; if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 8) return; d.moved = true;
+    const w = wrap.getBoundingClientRect(), r = d.v.getBoundingClientRect();
+    d.v.style.left = Math.max(0, Math.min(w.width - r.width, e.clientX - w.left - d.dx)) + 'px'; d.v.style.top = Math.max(0, Math.min(w.height - r.height, e.clientY - w.top - d.dy)) + 'px';
+    d.v.style.right = d.v.style.bottom = 'auto';
+  });
+  const end = e => {
+    if (!d) return; const { v, moved } = d; d = null;
+    if (moved) { const w = wrap.getBoundingClientRect(), r = v.getBoundingClientRect(); camCorner = (r.top + r.height / 2 < w.top + w.height / 2 ? 't' : 'b') + (r.left + r.width / 2 < w.left + w.width / 2 ? 'l' : 'r'); store.set('bn.camCorner', camCorner); }
+    else if (e.type === 'pointerup') camSwap = !camSwap;
+    v.style.left = v.style.top = v.style.right = v.style.bottom = ''; camLayout();
+  };
+  wrap.addEventListener('pointerup', end); wrap.addEventListener('pointercancel', end);
+})();
 $('clCam').onclick = () => setCallCam(!call?.cam, call?.facing, call?.dual);
 $('clFlip').onclick = () => setCallCam(true, call?.facing === 'environment' ? 'user' : 'environment', call?.dual);
 $('clDual').onclick = () => setCallCam(true, call?.facing, !call?.dual);
@@ -2103,7 +2148,7 @@ function endCall(notify) {
   if (notify) send(c.id, { t: 'call-end' });
   try { c.pc?.close(); } catch {} c.stream?.getTracks().forEach(t => t.stop()); c.camTrack?.stop(); c.camTrack2?.stop(); c.dualTrack?.stop(); if (c.dualRaf) cancelAnimationFrame(c.dualRaf);
   $('clVideo').srcObject = null; $('clSelf').srcObject = null; $('clSelf').classList.remove('on'); $('clVidWrap').classList.remove('on'); $('clCar').style.display = '';
-  $('callAudio').srcObject = null; callUI('ended'); miniUpdate();
+  $('callAudio').srcObject = null; camSwap = false; $('clVideo').style.visibility = 'hidden'; camLayout(); callUI('ended'); miniUpdate();
 }
 
 // ================= Amis, crews, appels de groupe =================
@@ -2121,7 +2166,11 @@ setInterval(() => { if (Object.keys(friends).length && Live.connected) Live.pub(
 
 // ===== Présence globale (compteur en ligne + admin) =====
 const onlineMap = {};
-function hbSend() { if (Live.connected) Live.pub('on/' + Live.id, { n: PRO.name || 'Anonyme', lvl: myLvl(), city: ($('street') && $('street').textContent || '').slice(0, 24), lat: pos ? +pos.latitude.toFixed(3) : undefined, lng: pos ? +pos.longitude.toFixed(3) : undefined, t: Date.now() }); }
+// Position et rue : seulement si le joueur a choisi d'être visible, et jamais dans une zone privée (maison, travail).
+function hbSend() {
+  if (!Live.connected) return; const vis = !!S.visible && !!PRO.name && !!pos && !inPrivate();
+  Live.pub('on/' + Live.id, { n: S.visible && PRO.name ? PRO.name : 'Joueur invisible', lvl: myLvl(), city: vis ? ($('street')?.textContent || '').slice(0, 24) : '', lat: vis ? +pos.latitude.toFixed(3) : undefined, lng: vis ? +pos.longitude.toFixed(3) : undefined, t: Date.now() });
+}
 Live.on((topic, d) => { if (!topic.startsWith('on/')) return; const id = topic.slice(3); if (id === Live.id) return; onlineMap[id] = { n: Live.clean(d.n || 'Anonyme', 20), lvl: +d.lvl || 1, city: Live.clean(d.city || '', 24), lat: +d.lat || null, lng: +d.lng || null, t: +d.t || Date.now() }; });
 function onlineCount() { const now = Date.now(); for (const k in onlineMap) if (now - onlineMap[k].t > 45000) delete onlineMap[k]; return Object.keys(onlineMap).length + 1; }
 function refreshOnline() { const n = onlineCount(); const el = $('onlineChip'); if (el) el.innerHTML = '🟢 ' + n + ' en ligne'; if ($('ovAdmin') && $('ovAdmin').classList.contains('on')) renderAdmin(); }
@@ -2411,7 +2460,7 @@ async function joinGroup(cid, video) {
   let stream;
   try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: video ? { facingMode: 'user', width: { ideal: 480 }, height: { ideal: 640 }, frameRate: { ideal: 20 } } : false }); }
   catch { toast(video ? 'Autorise la caméra et le micro.' : 'Autorise le micro.'); return false; }
-  gcall = { cid, stream, video, peers: new Map() };
+  gcall = { cid, stream, video, peers: new Map(), order: [], main: null, facing: 'user' };
   $('gGrid').innerHTML = ''; addTile(Live.id, PRO.name + ' (toi)', stream, true);
   $('gcTitle').textContent = cr.name; $('gcState').textContent = 'En attente des autres…'; $('gcCam').textContent = video ? 'CAMÉRA' : 'CAMÉRA COUPÉE';
   $('ovGCall').classList.add('on');
@@ -2433,18 +2482,49 @@ function gPeer(id) {
 function addTile(id, name, stream, mine) {
   let t = $('gGrid').querySelector(`[data-tile="${CSS.escape(id)}"]`);
   const m = crews[gcall?.cid]?.members[id] || {};
-  if (!t) { t = document.createElement('div'); t.className = 'tile'; t.dataset.tile = id; t.innerHTML = `${Cars.carSVG(m.car || PRO.car, m.col || PRO.color, 70)}<video autoplay playsinline ${mine ? 'muted' : ''}></video><span></span>`; $('gGrid').appendChild(t); }
+  if (!t) { t = document.createElement('div'); t.className = 'tile'; t.dataset.tile = id; t.innerHTML = `${Cars.carSVG(m.car || PRO.car, m.col || PRO.color, 70)}<video autoplay playsinline ${mine ? 'muted' : ''}></video><span></span>`; $('gGrid').appendChild(t); gcall?.order.push(id); }
   t.querySelector('span').textContent = name;
   const v = t.querySelector('video');
   if (stream) { v.srcObject = stream; v.play().catch(() => {}); const hasV = () => stream.getVideoTracks().some(x => x.enabled && x.readyState === 'live'); v.style.display = hasV() ? 'block' : 'none'; stream.onaddtrack = () => v.style.display = hasV() ? 'block' : 'none'; }
   if (gcall?.peers.get(id)) gcall.peers.get(id).tile = t;
-  updGState();
+  gLayout(); updGState();
 }
 function dropPeer(id) {
   const p = gcall?.peers.get(id); if (!p) return;
   try { p.pc.close(); } catch {} gcall.peers.delete(id);
-  $('gGrid').querySelector(`[data-tile="${CSS.escape(id)}"]`)?.remove(); updGState();
+  $('gGrid').querySelector(`[data-tile="${CSS.escape(id)}"]`)?.remove(); gcall.order = gcall.order.filter(x => x !== id); if (gcall.main === id) gcall.main = null; gLayout(); updGState();
 }
+// Disposition libre des caméras de crew. On joue sur l'ordre CSS : déplacer les <video> dans la page les mettrait en pause.
+function gLayout() {
+  if (!gcall) return; $('gGrid').classList.toggle('spot', !!gcall.main);
+  $('gGrid').querySelectorAll('.tile').forEach(t => { const id = t.dataset.tile, main = id === gcall.main; t.classList.toggle('main', main); t.style.order = main ? -1 : gcall.order.indexOf(id); t.classList.toggle('mirror', id === Live.id && gcall.facing === 'user'); });
+}
+function gSwap(a, b) {                                      // échange deux places, y compris la grande
+  if (!gcall || a === b) return; const o = gcall.order, i = o.indexOf(a), j = o.indexOf(b); if (i < 0 || j < 0) return;
+  [o[i], o[j]] = [o[j], o[i]]; if (gcall.main === a) gcall.main = b; else if (gcall.main === b) gcall.main = a; gLayout();
+}
+(() => {
+  const grid = $('gGrid'); let d = null;
+  const at = e => document.elementFromPoint(e.clientX, e.clientY)?.closest?.('#gGrid .tile');
+  const grab = () => { if (!d || d.on) return; clearTimeout(d.tm); d.on = true; d.t.classList.add('drag'); d.t.style.transform = 'scale(1.05)'; navigator.vibrate?.(20); };
+  // téléphone chargé : le mouvement peut arriver avant la minuterie, on se fie donc à l'heure réelle du toucher
+  const late = e => { if (d && !d.on && e.timeStamp - d.t0 >= 260) grab(); };
+  const clean = () => { clearTimeout(d?.tm); if (d?.t) { d.t.classList.remove('drag'); d.t.style.transform = ''; } grid.querySelectorAll('.over').forEach(x => x.classList.remove('over')); d = null; };
+  grid.addEventListener('pointerdown', e => { const t = e.target.closest('.tile'); if (!t || d) return; d = { t, x: e.clientX, y: e.clientY, pid: e.pointerId, on: false, t0: e.timeStamp }; d.tm = setTimeout(grab, 260); });
+  // une fois la caméra « attrapée », le doigt la déplace au lieu de faire défiler la page
+  grid.addEventListener('touchmove', e => { late(e); if (d?.on) e.preventDefault(); }, { passive: false });
+  grid.addEventListener('contextmenu', e => e.preventDefault());
+  window.addEventListener('pointermove', e => {
+    if (!d || e.pointerId !== d.pid) return; const dx = e.clientX - d.x, dy = e.clientY - d.y; late(e);
+    if (!d.on) { if (Math.hypot(dx, dy) > 10) clean(); return; }
+    d.t.style.transform = `translate(${dx}px,${dy}px) scale(1.05)`; const o = at(e); grid.querySelectorAll('.over').forEach(x => x !== o && x.classList.remove('over')); if (o && o !== d.t) o.classList.add('over');
+  });
+  window.addEventListener('pointerup', e => {
+    if (!d || e.pointerId !== d.pid) return; const { t, on } = d, o = on ? at(e) : null, id = t.dataset.tile; clean(); if (!gcall) return;
+    if (!on) { gcall.main = gcall.main === id ? null : id; gLayout(); } else if (o && o !== t) gSwap(id, o.dataset.tile);
+  });
+  window.addEventListener('pointercancel', e => { if (d && e.pointerId === d.pid) clean(); });
+})();
 function updGState() { if (!gcall) return; const n = [...gcall.peers.values()].filter(p => p.pc.connectionState === 'connected').length; $('gcState').textContent = n ? `${n + 1} personnes en ligne` : 'En attente des autres…'; }
 function leaveGroup() {
   if (!gcall) return; const g = gcall;
@@ -2453,6 +2533,22 @@ function leaveGroup() {
   g.stream.getTracks().forEach(t => t.stop()); gcall = null; $('gGrid').innerHTML = ''; $('ovGCall').classList.remove('on'); miniUpdate();
 }
 $('gcHang').onclick = leaveGroup;
+// Caméra avant / arrière sans couper l'appel
+let gFlipping = false;
+$('gcFlip').onclick = async () => {
+  const g = gcall, old = g?.stream.getVideoTracks()[0]; if (!old) return toast('Appel rejoint en audio : relance en vidéo pour activer la caméra.');
+  if (gFlipping) return; gFlipping = true;
+  const grab = f => navigator.mediaDevices.getUserMedia({ video: { facingMode: f, width: { ideal: 480 }, height: { ideal: 640 }, frameRate: { ideal: 20 } } });
+  const was = g.facing, want = was === 'user' ? 'environment' : 'user', enabled = old.enabled;
+  try {
+    old.stop(); let st, got = want;                         // l'iPhone n'ouvre qu'une caméra à la fois
+    try { st = await grab(want); } catch { got = was; st = await grab(was); toast('Autre caméra indisponible.'); }
+    const nt = st.getVideoTracks()[0]; if (gcall !== g) return nt.stop();
+    nt.enabled = enabled; g.stream.removeTrack(old); g.stream.addTrack(nt); g.facing = got;
+    for (const p of g.peers.values()) { const sd = p.pc.getSenders().find(x => x.track === old); if (sd) await sd.replaceTrack(nt).catch(() => {}); }
+    const v = $('gGrid').querySelector(`[data-tile="${CSS.escape(Live.id)}"] video`); if (v) v.srcObject = null; addTile(Live.id, PRO.name + ' (toi)', g.stream, true);
+  } catch { toast('Caméra indisponible.'); } finally { gFlipping = false; }
+};
 $('gcMic').onclick = () => { const t = gcall?.stream.getAudioTracks()[0]; if (!t) return; t.enabled = !t.enabled; $('gcMic').textContent = t.enabled ? 'MICRO' : 'MICRO COUPÉ'; };
 $('gcCam').onclick = () => { const t = gcall?.stream.getVideoTracks()[0]; if (!t) return toast('Appel rejoint en audio : relance en vidéo pour activer la caméra.'); t.enabled = !t.enabled; $('gcCam').textContent = t.enabled ? 'CAMÉRA' : 'CAMÉRA COUPÉE'; addTile(Live.id, PRO.name + ' (toi)', gcall.stream, true); };
 
@@ -2619,7 +2715,7 @@ function miniUpdate() {
 function pipStreams() {
   const out = [];
   const live = st => st && st.getVideoTracks().some(t => t.readyState === 'live' && !t.muted);
-  if (gcall) $('gGrid').querySelectorAll('[data-tile] video').forEach(v => { if (live(v.srcObject)) out.push({ st: v.srcObject, self: v.muted }); });
+  if (gcall) [...$('gGrid').querySelectorAll('[data-tile] video')].sort((a, b) => a.parentNode.style.order - b.parentNode.style.order).forEach(v => { if (live(v.srcObject)) out.push({ st: v.srcObject, self: v.muted }); });
   else if (call) {
     if (call.remoteCam !== false && $('clVideo').style.visibility === 'visible' && live($('clVideo').srcObject)) out.push({ st: $('clVideo').srcObject });
     if (call.cam && call.camTrack) out.push({ st: $('clSelf').srcObject, self: true });
@@ -2629,12 +2725,23 @@ function pipStreams() {
 function pipUpdate() {
   const list = document.body.classList.contains('inCall') ? pipStreams() : [], box = $('pip');
   const vids = [...box.children];
-  list.forEach((x, i) => { let v = vids[i]; if (!v) { v = document.createElement('video'); v.autoplay = v.muted = v.playsInline = true; v.setAttribute('playsinline', ''); v.onclick = () => $('cmOpen').click(); box.appendChild(v); }
-    if (v.srcObject !== x.st) { v.srcObject = x.st; v.play().catch(() => {}); } v.classList.toggle('self', !!x.self); });
+  list.forEach((x, i) => { let v = vids[i]; if (!v) { v = document.createElement('video'); v.autoplay = v.muted = v.playsInline = true; v.setAttribute('playsinline', ''); v.onclick = () => { if (!box.dataset.moved) $('cmOpen').click(); }; box.appendChild(v); }
+    if (v.srcObject !== x.st) { v.srcObject = x.st; v.play().catch(() => {}); } v.classList.toggle('self', !!x.self); v.style.transform = x.self && (gcall ? gcall.facing : call?.facing) === 'environment' ? 'none' : ''; });
   vids.slice(list.length).forEach(v => { v.srcObject = null; v.remove(); });
   box.classList.toggle('has', list.length > 0);
 }
 setInterval(pipUpdate, 1000);
+(() => {
+  const box = $('pip'); let d = null;
+  box.addEventListener('pointerdown', e => { const r = box.getBoundingClientRect(); delete box.dataset.moved; d = { x: e.clientX, y: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top, id: e.pointerId }; });
+  window.addEventListener('pointermove', e => {
+    if (!d || e.pointerId !== d.id) return; if (!box.dataset.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 8) return; box.dataset.moved = '1';
+    box.style.right = 'auto'; box.style.left = Math.max(4, Math.min(innerWidth - box.offsetWidth - 4, e.clientX - d.dx)) + 'px'; box.style.top = Math.max(4, Math.min(innerHeight - box.offsetHeight - 4, e.clientY - d.dy)) + 'px';
+  });
+  const end = e => { if (d && e.pointerId === d.id) { d = null; setTimeout(() => delete box.dataset.moved, 60); } };
+  window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
+  window.addEventListener('resize', () => { box.style.left = box.style.top = box.style.right = ''; });   // téléphone tourné : retour à sa place
+})();
 $('gcMin').onclick = () => { $('ovGCall').classList.remove('on'); $('ovCrew').classList.remove('on'); miniUpdate(); };
 $('clMin').textContent = 'RÉDUIRE · RADAR + VIDÉO';
 $('clMin').onclick = () => { $('ovCall').classList.remove('on'); $('ovChat').classList.remove('on'); miniUpdate(); };
@@ -3063,7 +3170,7 @@ async function terrSync() {
 }
 let lastClaim = 0;
 function terrTick() {
-  if (!pos || pos.accuracy > 40) return;
+  if (!pos || pos.accuracy > 40 || inPrivate()) return;   // pas de conquête autour de chez soi : elle est publique
   const cell = tcell(pos.latitude, pos.longitude);
   myTerr[cell] = (myTerr[cell] || 0) + 1;
   clearTimeout(terrTick.sv); terrTick.sv = setTimeout(() => store.set('bn.terr', myTerr), 3000);
